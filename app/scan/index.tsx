@@ -24,6 +24,132 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useTheme } from '../../context/ThemeContext';
 import { Colors } from '../../constants/colors';
 import { Layout } from '../../constants/layout';
+import { useLanguage } from '../../context/LanguageContext';
+import type { Language } from '../../constants/translations';
+
+interface ScanTexts {
+  unknownTitle: string;
+  unknownBody: (content: string) => string;
+  invalidTitle: string;
+  invalidBody: string;
+  screenTitle: string;
+  noCamera: string;
+  allowHint: string;
+  deniedHint: string;
+  allowCamera: string;
+  openSettings: string;
+  aimHint: string;
+  enterManually: string;
+  manualPlaceholder: string;
+  open: string;
+  backToScan: string;
+  opening: string;
+  manualLabel: string;
+  openStation: string;
+}
+
+const TEXTS: Record<Language, ScanTexts> = {
+  cz: {
+    unknownTitle: 'Neznámý QR kód',
+    unknownBody: (c) => `Tento kód nepatří k ZAspot nabíjecí stanici.\n\nObsah: ${c}`,
+    invalidTitle: 'Neplatný kód',
+    invalidBody: 'Zadejte platné ID stanice (např. CZ-ZAS-E00009).',
+    screenTitle: 'Skenovat QR kód',
+    noCamera: 'Bez přístupu k fotoaparátu',
+    allowHint: 'Pro skenování QR kódů povolte přístup k fotoaparátu, nebo zadejte ID stanice ručně.',
+    deniedHint: 'Přístup ke kameře je zakázán. Otevřete Nastavení → Oprávnění → Fotoaparát → Povolit, nebo zadejte ID stanice ručně.',
+    allowCamera: 'Povolit fotoaparát',
+    openSettings: 'Otevřít nastavení',
+    aimHint: 'Namiřte fotoaparát na QR kód u stanice',
+    enterManually: 'Zadat ručně',
+    manualPlaceholder: 'Např. CZ-ZAS-E00009',
+    open: 'Otevřít',
+    backToScan: 'Zpět ke skenování',
+    opening: 'Otevírám stanici…',
+    manualLabel: 'Zadat ID stanice ručně:',
+    openStation: 'Otevřít stanici',
+  },
+  en: {
+    unknownTitle: 'Unknown QR code',
+    unknownBody: (c) => `This code does not belong to a ZAspot charging station.\n\nContent: ${c}`,
+    invalidTitle: 'Invalid code',
+    invalidBody: 'Enter a valid station ID (e.g. CZ-ZAS-E00009).',
+    screenTitle: 'Scan QR code',
+    noCamera: 'No camera access',
+    allowHint: 'Allow camera access to scan QR codes, or enter the station ID manually.',
+    deniedHint: 'Camera access is blocked. Open Settings → Permissions → Camera → Allow, or enter the station ID manually.',
+    allowCamera: 'Allow camera',
+    openSettings: 'Open settings',
+    aimHint: 'Point the camera at the QR code on the station',
+    enterManually: 'Enter manually',
+    manualPlaceholder: 'E.g. CZ-ZAS-E00009',
+    open: 'Open',
+    backToScan: 'Back to scanning',
+    opening: 'Opening station…',
+    manualLabel: 'Enter station ID manually:',
+    openStation: 'Open station',
+  },
+  de: {
+    unknownTitle: 'Unbekannter QR-Code',
+    unknownBody: (c) => `Dieser Code gehört zu keiner ZAspot-Ladestation.\n\nInhalt: ${c}`,
+    invalidTitle: 'Ungültiger Code',
+    invalidBody: 'Geben Sie eine gültige Stations-ID ein (z. B. CZ-ZAS-E00009).',
+    screenTitle: 'QR-Code scannen',
+    noCamera: 'Kein Kamerazugriff',
+    allowHint: 'Erlauben Sie den Kamerazugriff, um QR-Codes zu scannen, oder geben Sie die Stations-ID manuell ein.',
+    deniedHint: 'Der Kamerazugriff ist gesperrt. Öffnen Sie Einstellungen → Berechtigungen → Kamera → Erlauben, oder geben Sie die Stations-ID manuell ein.',
+    allowCamera: 'Kamera erlauben',
+    openSettings: 'Einstellungen öffnen',
+    aimHint: 'Richten Sie die Kamera auf den QR-Code an der Ladestation',
+    enterManually: 'Manuell eingeben',
+    manualPlaceholder: 'Z. B. CZ-ZAS-E00009',
+    open: 'Öffnen',
+    backToScan: 'Zurück zum Scannen',
+    opening: 'Ladestation wird geöffnet…',
+    manualLabel: 'Stations-ID manuell eingeben:',
+    openStation: 'Ladestation öffnen',
+  },
+  pl: {
+    unknownTitle: 'Nieznany kod QR',
+    unknownBody: (c) => `Ten kod nie należy do stacji ładowania ZAspot.\n\nZawartość: ${c}`,
+    invalidTitle: 'Nieprawidłowy kod',
+    invalidBody: 'Wprowadź prawidłowe ID stacji (np. CZ-ZAS-E00009).',
+    screenTitle: 'Skanuj kod QR',
+    noCamera: 'Brak dostępu do aparatu',
+    allowHint: 'Zezwól na dostęp do aparatu, aby skanować kody QR, lub wprowadź ID stacji ręcznie.',
+    deniedHint: 'Dostęp do aparatu jest zablokowany. Otwórz Ustawienia → Uprawnienia → Aparat → Zezwól lub wprowadź ID stacji ręcznie.',
+    allowCamera: 'Zezwól na aparat',
+    openSettings: 'Otwórz ustawienia',
+    aimHint: 'Skieruj aparat na kod QR na stacji',
+    enterManually: 'Wprowadź ręcznie',
+    manualPlaceholder: 'Np. CZ-ZAS-E00009',
+    open: 'Otwórz',
+    backToScan: 'Wróć do skanowania',
+    opening: 'Otwieranie stacji…',
+    manualLabel: 'Wprowadź ID stacji ręcznie:',
+    openStation: 'Otwórz stację',
+  },
+  hr: {
+    unknownTitle: 'Nepoznat QR kod',
+    unknownBody: (c) => `Ovaj kod ne pripada ZAspot punionici.\n\nSadržaj: ${c}`,
+    invalidTitle: 'Nevaljan kod',
+    invalidBody: 'Unesite valjani ID punionice (npr. CZ-ZAS-E00009).',
+    screenTitle: 'Skeniraj QR kod',
+    noCamera: 'Nema pristupa kameri',
+    allowHint: 'Za skeniranje QR kodova dopustite pristup kameri ili ručno unesite ID punionice.',
+    deniedHint: 'Pristup kameri je onemogućen. Otvorite Postavke → Dopuštenja → Kamera → Dopusti ili ručno unesite ID punionice.',
+    allowCamera: 'Dopusti kameru',
+    openSettings: 'Otvori postavke',
+    aimHint: 'Usmjerite kameru prema QR kodu na punionici',
+    enterManually: 'Unesi ručno',
+    manualPlaceholder: 'Npr. CZ-ZAS-E00009',
+    open: 'Otvori',
+    backToScan: 'Natrag na skeniranje',
+    opening: 'Otvaranje punionice…',
+    manualLabel: 'Ručno unesite ID punionice:',
+    openStation: 'Otvori punionicu',
+  },
+};
 
 /**
  * Extracts the chargePointId from a scanned URL/string. Accepts:
@@ -48,6 +174,8 @@ function parseChargePointId(raw: string): string | null {
 
 export default function ScanScreen() {
   const { colors } = useTheme();
+  const { language } = useLanguage();
+  const tx = TEXTS[language];
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [navigating, setNavigating] = useState(false);
@@ -107,8 +235,8 @@ export default function ScanScreen() {
     const connector = connMatch ? decodeURIComponent(connMatch[1]) : undefined;
     if (!id) {
       Alert.alert(
-        'Neznámý QR kód',
-        `Tento kód nepatří k ZAspot nabíjecí stanici.\n\nObsah: ${data.slice(0, 80)}`,
+        tx.unknownTitle,
+        tx.unknownBody(data.slice(0, 80)),
         [{ text: 'OK', onPress: () => { handlingRef.current = false; setScanned(false); } }],
       );
       return;
@@ -119,7 +247,7 @@ export default function ScanScreen() {
   const handleManualSubmit = () => {
     const id = parseChargePointId(manualCode);
     if (!id) {
-      Alert.alert('Neplatný kód', 'Zadejte platné ID stanice (např. CZ-ZAS-E00009).');
+      Alert.alert(tx.invalidTitle, tx.invalidBody);
       return;
     }
     navigateToStation(id);
@@ -137,17 +265,17 @@ export default function ScanScreen() {
   if (!permission.granted) {
     return (
       <>
-        <Stack.Screen options={{ title: 'Skenovat QR kód', headerShown: true }} />
+        <Stack.Screen options={{ title: tx.screenTitle, headerShown: true }} />
         <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
           <View style={styles.permissionBox}>
             <Ionicons name="camera-outline" size={64} color={colors.textMuted} />
             <Text style={[styles.permissionTitle, { color: colors.text }]}>
-              Bez přístupu k fotoaparátu
+              {tx.noCamera}
             </Text>
             <Text style={[styles.permissionText, { color: colors.textSecondary }]}>
               {permission.canAskAgain
-                ? 'Pro skenování QR kódů povolte přístup k fotoaparátu, nebo zadejte ID stanice ručně.'
-                : 'Přístup ke kameře je zakázán. Otevřete Nastavení → Oprávnění → Fotoaparát → Povolit, nebo zadejte ID stanice ručně.'}
+                ? tx.allowHint
+                : tx.deniedHint}
             </Text>
             <TouchableOpacity
               onPress={() => {
@@ -158,7 +286,7 @@ export default function ScanScreen() {
             >
               <Ionicons name="settings-outline" size={18} color="#fff" />
               <Text style={styles.btnText}>
-                {permission.canAskAgain ? 'Povolit fotoaparát' : 'Otevřít nastavení'}
+                {permission.canAskAgain ? tx.allowCamera : tx.openSettings}
               </Text>
             </TouchableOpacity>
             <ManualInput
@@ -175,7 +303,7 @@ export default function ScanScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Skenovat QR kód', headerShown: true, headerStyle: { backgroundColor: '#000' }, headerTintColor: '#fff' }} />
+      <Stack.Screen options={{ title: tx.screenTitle, headerShown: true, headerStyle: { backgroundColor: '#000' }, headerTintColor: '#fff' }} />
       <View style={styles.cameraContainer}>
         <CameraView
           style={StyleSheet.absoluteFill}
@@ -203,7 +331,7 @@ export default function ScanScreen() {
           </View>
           <View style={[styles.mask, styles.maskBottom]}>
             <Text style={styles.overlayText}>
-              Namiřte fotoaparát na QR kód u stanice
+              {tx.aimHint}
             </Text>
           </View>
         </View>
@@ -216,14 +344,14 @@ export default function ScanScreen() {
               style={[styles.bottomBtn, { backgroundColor: 'rgba(0,0,0,0.6)' }]}
             >
               <Ionicons name="keypad-outline" size={18} color="#fff" />
-              <Text style={styles.bottomBtnText}>Zadat ručně</Text>
+              <Text style={styles.bottomBtnText}>{tx.enterManually}</Text>
             </TouchableOpacity>
           ) : (
             <View style={styles.manualWrap}>
               <TextInput
                 value={manualCode}
                 onChangeText={setManualCode}
-                placeholder="Např. CZ-ZAS-E00009"
+                placeholder={tx.manualPlaceholder}
                 placeholderTextColor="rgba(255,255,255,0.5)"
                 autoCapitalize="characters"
                 autoCorrect={false}
@@ -234,10 +362,10 @@ export default function ScanScreen() {
                 disabled={!manualCode.trim()}
                 style={[styles.bottomBtn, { backgroundColor: Colors.brand.accentGreen, opacity: manualCode.trim() ? 1 : 0.5 }]}
               >
-                <Text style={styles.bottomBtnText}>Otevřít</Text>
+                <Text style={styles.bottomBtnText}>{tx.open}</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={() => { setManualMode(false); setManualCode(''); }} style={{ padding: 8 }}>
-                <Text style={{ color: '#fff' }}>Zpět ke skenování</Text>
+                <Text style={{ color: '#fff' }}>{tx.backToScan}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -247,7 +375,7 @@ export default function ScanScreen() {
         {navigating && (
           <View style={styles.scannedOverlay}>
             <ActivityIndicator size="large" color="#fff" />
-            <Text style={styles.scannedText}>Otevírám stanici…</Text>
+            <Text style={styles.scannedText}>{tx.opening}</Text>
           </View>
         )}
       </View>
@@ -261,9 +389,11 @@ function ManualInput({ code, setCode, onSubmit, colors }: {
   onSubmit: () => void;
   colors: { text: string; surface: string; border: string };
 }) {
+  const { language } = useLanguage();
+  const tx = TEXTS[language];
   return (
     <View style={{ width: '100%', marginTop: 24, gap: 8 }}>
-      <Text style={{ color: colors.text, fontWeight: '600' }}>Zadat ID stanice ručně:</Text>
+      <Text style={{ color: colors.text, fontWeight: '600' }}>{tx.manualLabel}</Text>
       <TextInput
         value={code}
         onChangeText={setCode}
@@ -285,7 +415,7 @@ function ManualInput({ code, setCode, onSubmit, colors }: {
         disabled={!code.trim()}
         style={[styles.btn, { backgroundColor: Colors.brand.accentGreen, opacity: code.trim() ? 1 : 0.5 }]}
       >
-        <Text style={styles.btnText}>Otevřít stanici</Text>
+        <Text style={styles.btnText}>{tx.openStation}</Text>
       </TouchableOpacity>
     </View>
   );

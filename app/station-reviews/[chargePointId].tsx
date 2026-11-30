@@ -17,10 +17,51 @@ import {
   StationPhoto,
 } from '../../lib/v2Features';
 import { formatDbDate } from '../../lib/dates';
+import { useLanguage } from '../../context/LanguageContext';
+import { getLocale } from '../../constants/translations';
+import type { Language } from '../../constants/translations';
+
+// Slavic plural helper: 1 / 2–4 (not 12–14) / other
+const slavic = (n: number, one: string, few: string, many: string) =>
+  n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+
+const TEXTS: Record<Language, {
+  thanks: string; added: string; error: string; sendFailed: string; title: string;
+  count: (n: number) => string; write: string; commentPlaceholder: string; send: string;
+}> = {
+  cz: {
+    thanks: 'Děkujeme', added: 'Vaše recenze byla přidána.', error: 'Chyba', sendFailed: 'Recenzi se nepodařilo odeslat',
+    title: 'Recenze stanice', count: (n) => `${n} recenzí`, write: 'Napsat recenzi',
+    commentPlaceholder: 'Volitelný komentář', send: 'Odeslat',
+  },
+  en: {
+    thanks: 'Thank you', added: 'Your review has been added.', error: 'Error', sendFailed: 'Failed to submit the review',
+    title: 'Station reviews', count: (n) => `${n} ${n === 1 ? 'review' : 'reviews'}`, write: 'Write a review',
+    commentPlaceholder: 'Optional comment', send: 'Submit',
+  },
+  de: {
+    thanks: 'Vielen Dank', added: 'Ihre Bewertung wurde hinzugefügt.', error: 'Fehler', sendFailed: 'Die Bewertung konnte nicht gesendet werden',
+    title: 'Bewertungen der Ladestation', count: (n) => `${n} ${n === 1 ? 'Bewertung' : 'Bewertungen'}`, write: 'Bewertung schreiben',
+    commentPlaceholder: 'Optionaler Kommentar', send: 'Senden',
+  },
+  pl: {
+    thanks: 'Dziękujemy', added: 'Twoja opinia została dodana.', error: 'Błąd', sendFailed: 'Nie udało się wysłać opinii',
+    title: 'Opinie o stacji', count: (n) => `${n} ${slavic(n, 'opinia', 'opinie', 'opinii')}`, write: 'Napisz opinię',
+    commentPlaceholder: 'Komentarz (opcjonalnie)', send: 'Wyślij',
+  },
+  hr: {
+    thanks: 'Hvala', added: 'Vaša recenzija je dodana.', error: 'Greška', sendFailed: 'Recenziju nije bilo moguće poslati',
+    title: 'Recenzije punionice',
+    count: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'recenzija' : slavic(n, 'recenzija', 'recenzije', 'recenzija')}`,
+    write: 'Napišite recenziju', commentPlaceholder: 'Neobavezni komentar', send: 'Pošalji',
+  },
+};
 
 export default function StationReviewsScreen() {
   const { chargePointId } = useLocalSearchParams<{ chargePointId: string }>();
   const { colors } = useTheme();
+  const { language } = useLanguage();
+  const tx = TEXTS[language];
   const [reviews, setReviews] = useState<StationReview[]>([]);
   const [photos, setPhotos] = useState<StationPhoto[]>([]);
   const [average, setAverage] = useState(0);
@@ -55,12 +96,12 @@ export default function StationReviewsScreen() {
     const res = await submitReview(chargePointId, rating, comment.trim() || undefined);
     setSubmitting(false);
     if (res.ok && res.data?.success) {
-      Alert.alert('Děkujeme', 'Vaše recenze byla přidána.');
+      Alert.alert(tx.thanks, tx.added);
       setComment('');
       setRating(5);
       load();
     } else {
-      Alert.alert('Chyba', 'Recenzi se nepodařilo odeslat');
+      Alert.alert(tx.error, tx.sendFailed);
     }
   };
 
@@ -68,7 +109,7 @@ export default function StationReviewsScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Recenze stanice', headerShown: true }} />
+      <Stack.Screen options={{ title: tx.title, headerShown: true }} />
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.content}>
           <View style={[styles.summary, { backgroundColor: colors.surface, borderColor: colors.borderLight }]}>
@@ -83,7 +124,7 @@ export default function StationReviewsScreen() {
                 />
               ))}
             </View>
-            <Text style={[styles.summaryMeta, { color: colors.textMuted }]}>{reviews.length} recenzí</Text>
+            <Text style={[styles.summaryMeta, { color: colors.textMuted }]}>{tx.count(reviews.length)}</Text>
           </View>
 
           {photos.length > 0 && (
@@ -100,7 +141,7 @@ export default function StationReviewsScreen() {
           )}
 
           <View style={[styles.writeCard, { backgroundColor: colors.surface, borderColor: colors.borderLight }]}>
-            <Text style={[styles.writeTitle, { color: colors.text }]}>Napsat recenzi</Text>
+            <Text style={[styles.writeTitle, { color: colors.text }]}>{tx.write}</Text>
             <View style={styles.starsRow}>
               {[1, 2, 3, 4, 5].map((n) => (
                 <TouchableOpacity key={n} onPress={() => setRating(n)} style={{ padding: 4 }}>
@@ -111,7 +152,7 @@ export default function StationReviewsScreen() {
             <TextInput
               value={comment}
               onChangeText={setComment}
-              placeholder="Volitelný komentář"
+              placeholder={tx.commentPlaceholder}
               placeholderTextColor={colors.textMuted}
               multiline
               style={[styles.input, { color: colors.text, borderColor: colors.border }]}
@@ -121,7 +162,7 @@ export default function StationReviewsScreen() {
               disabled={submitting}
               style={[styles.btn, { backgroundColor: Colors.brand.accentGreen, opacity: submitting ? 0.6 : 1 }]}
             >
-              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Odeslat</Text>}
+              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>{tx.send}</Text>}
             </TouchableOpacity>
           </View>
 
@@ -137,7 +178,7 @@ export default function StationReviewsScreen() {
               </View>
               {r.comment && <Text style={[styles.reviewText, { color: colors.text }]}>{r.comment}</Text>}
               <Text style={[styles.reviewDate, { color: colors.textMuted }]}>
-                {formatDbDate(r.created_at, 'cs', { day: 'numeric', month: 'numeric', year: 'numeric' })}
+                {formatDbDate(r.created_at, getLocale(language), { day: 'numeric', month: 'numeric', year: 'numeric' })}
               </Text>
             </View>
           ))}

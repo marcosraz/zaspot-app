@@ -23,6 +23,7 @@ import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import type { Language } from '../../constants/translations';
 import { useFavorites } from '../../context/FavoritesContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import { Colors } from '../../constants/colors';
@@ -50,9 +51,200 @@ type Region = {
   longitudeDelta: number;
 };
 
+interface MapTexts {
+  roamingNote: string;
+  loginTitle: string;
+  loginMessage: string;
+  cancel: string;
+  signIn: string;
+  debtTitle: string;
+  debt: (amount: string) => string;
+  topUp: string;
+  insufficientTitle: string;
+  insufficient: (min: number) => string;
+  activeTitle: string;
+  alreadyActive: string;
+  error: string;
+  startTitle: string;
+  pickConnector: string;
+  charge: string;
+  cheapestA11y: string;
+  cheapest: string;
+  loadingMap: string;
+  loadingRoaming: string;
+  fromMinute: (n: number) => string;
+  operatorFee: string;
+  externalStation: string;
+  cheapestTitle: (nearby: boolean) => string;
+  noPricedStations: string;
+  tryDisable: (label: string) => string;
+  inThisArea: string;
+  maxPrice: string;
+  maxPriceHint: string;
+}
+
+const TEXTS: Record<Language, MapTexts> = {
+  cz: {
+    roamingNote: 'Částka se odečte z vašeho ZAspot kreditu po nabití. Zobrazená cena už obsahuje roamingovou přirážku. Minimální kredit: 200 Kč (AC), 500–800 Kč (DC).',
+    loginTitle: 'Přihlášení',
+    loginMessage: 'Pro zahájení nabíjení se prosím přihlaste.',
+    cancel: 'Zrušit',
+    signIn: 'Přihlásit se',
+    debtTitle: 'Nedoplatek',
+    debt: (a) => `Z předchozího nabíjení zbývá doplatit ${a} Kč. Po dobití kreditu se strhne automaticky a nabíjení bude znovu možné.`,
+    topUp: 'Dobít kredit',
+    insufficientTitle: 'Nedostatečný kredit',
+    insufficient: (min) => `Pro roaming na této stanici je potřeba alespoň ${min} Kč.`,
+    activeTitle: 'Aktivní nabíjení',
+    alreadyActive: 'Už máte aktivní roamingové nabíjení.',
+    error: 'Chyba',
+    startTitle: 'Zahájit nabíjení',
+    pickConnector: 'Vyberte konektor, do kterého je zapojené vaše auto.',
+    charge: 'Nabít',
+    cheapestA11y: 'Nejlevnější stanice v okolí',
+    cheapest: 'Nejlevnější',
+    loadingMap: 'Načítání mapy...',
+    loadingRoaming: 'Načítání roamingových stanic...',
+    fromMinute: (n) => ` od ${n}. minuty`,
+    operatorFee: '(poplatek operátora)',
+    externalStation: 'Externí stanice — nabíjení přes ZAspot zde není dostupné.',
+    cheapestTitle: (nearby) => `Nejlevnější ${nearby ? 'v okolí (30 km)' : 'stanice'}`,
+    noPricedStations: 'Žádné stanice se zveřejněnou cenou',
+    tryDisable: (l) => `. Zkuste zrušit „${l}".`,
+    inThisArea: ' v této oblasti.',
+    maxPrice: 'Max. cena',
+    maxPriceHint: 'Stanice bez zveřejněné ceny jsou při aktivním filtru skryté.',
+  },
+  en: {
+    roamingNote: 'The amount is deducted from your ZAspot credit after charging. The displayed price already includes the roaming surcharge. Minimum credit: 200 CZK (AC), 500–800 CZK (DC).',
+    loginTitle: 'Sign in',
+    loginMessage: 'Please sign in to start charging.',
+    cancel: 'Cancel',
+    signIn: 'Sign in',
+    debtTitle: 'Outstanding balance',
+    debt: (a) => `${a} CZK is still outstanding from a previous charge. It is deducted automatically after you top up, and charging becomes available again.`,
+    topUp: 'Top up credit',
+    insufficientTitle: 'Insufficient credit',
+    insufficient: (min) => `Roaming at this station requires at least ${min} CZK.`,
+    activeTitle: 'Active charging',
+    alreadyActive: 'You already have an active roaming charge.',
+    error: 'Error',
+    startTitle: 'Start charging',
+    pickConnector: 'Select the connector your car is plugged into.',
+    charge: 'Charge',
+    cheapestA11y: 'Cheapest stations nearby',
+    cheapest: 'Cheapest',
+    loadingMap: 'Loading map...',
+    loadingRoaming: 'Loading roaming stations...',
+    fromMinute: (n) => ` from minute ${n}`,
+    operatorFee: '(operator fee)',
+    externalStation: 'External station — charging via ZAspot is not available here.',
+    cheapestTitle: (nearby) => (nearby ? 'Cheapest nearby (30 km)' : 'Cheapest stations'),
+    noPricedStations: 'No stations with a published price',
+    tryDisable: (l) => `. Try turning off "${l}".`,
+    inThisArea: ' in this area.',
+    maxPrice: 'Max. price',
+    maxPriceHint: 'Stations without a published price are hidden while this filter is active.',
+  },
+  de: {
+    roamingNote: 'Der Betrag wird nach dem Laden von Ihrem ZAspot-Guthaben abgezogen. Der angezeigte Preis enthält bereits den Roaming-Aufschlag. Mindestguthaben: 200 Kč (AC), 500–800 Kč (DC).',
+    loginTitle: 'Anmeldung',
+    loginMessage: 'Bitte melden Sie sich an, um den Ladevorgang zu starten.',
+    cancel: 'Abbrechen',
+    signIn: 'Anmelden',
+    debtTitle: 'Offener Betrag',
+    debt: (a) => `Aus einem früheren Ladevorgang sind noch ${a} Kč offen. Der Betrag wird nach dem Aufladen automatisch abgezogen und Laden ist wieder möglich.`,
+    topUp: 'Guthaben aufladen',
+    insufficientTitle: 'Unzureichendes Guthaben',
+    insufficient: (min) => `Für Roaming an dieser Ladestation sind mindestens ${min} Kč erforderlich.`,
+    activeTitle: 'Aktiver Ladevorgang',
+    alreadyActive: 'Sie haben bereits einen aktiven Roaming-Ladevorgang.',
+    error: 'Fehler',
+    startTitle: 'Laden starten',
+    pickConnector: 'Wählen Sie den Anschluss, an dem Ihr Auto angeschlossen ist.',
+    charge: 'Laden',
+    cheapestA11y: 'Günstigste Ladestationen in der Nähe',
+    cheapest: 'Günstigste',
+    loadingMap: 'Karte wird geladen...',
+    loadingRoaming: 'Roaming-Ladestationen werden geladen...',
+    fromMinute: (n) => ` ab der ${n}. Minute`,
+    operatorFee: '(Gebühr des Betreibers)',
+    externalStation: 'Externe Ladestation — Laden über ZAspot ist hier nicht möglich.',
+    cheapestTitle: (nearby) => (nearby ? 'Am günstigsten in der Nähe (30 km)' : 'Günstigste Ladestationen'),
+    noPricedStations: 'Keine Ladestationen mit veröffentlichtem Preis',
+    tryDisable: (l) => `. Deaktivieren Sie „${l}".`,
+    inThisArea: ' in diesem Gebiet.',
+    maxPrice: 'Max. Preis',
+    maxPriceHint: 'Ladestationen ohne veröffentlichten Preis werden bei aktivem Filter ausgeblendet.',
+  },
+  pl: {
+    roamingNote: 'Kwota zostanie pobrana z Twoich środków ZAspot po naładowaniu. Wyświetlana cena zawiera już dopłatę roamingową. Minimalne środki: 200 Kč (AC), 500–800 Kč (DC).',
+    loginTitle: 'Logowanie',
+    loginMessage: 'Zaloguj się, aby rozpocząć ładowanie.',
+    cancel: 'Anuluj',
+    signIn: 'Zaloguj się',
+    debtTitle: 'Zaległość',
+    debt: (a) => `Z poprzedniego ładowania pozostało do zapłaty ${a} Kč. Po doładowaniu środków kwota zostanie potrącona automatycznie i ładowanie znów będzie możliwe.`,
+    topUp: 'Doładuj środki',
+    insufficientTitle: 'Niewystarczające środki',
+    insufficient: (min) => `Roaming na tej stacji wymaga co najmniej ${min} Kč.`,
+    activeTitle: 'Aktywne ładowanie',
+    alreadyActive: 'Masz już aktywne ładowanie w roamingu.',
+    error: 'Błąd',
+    startTitle: 'Rozpocznij ładowanie',
+    pickConnector: 'Wybierz złącze, do którego podłączony jest Twój samochód.',
+    charge: 'Ładuj',
+    cheapestA11y: 'Najtańsze stacje w pobliżu',
+    cheapest: 'Najtańsze',
+    loadingMap: 'Ładowanie mapy...',
+    loadingRoaming: 'Wczytywanie stacji roamingowych...',
+    fromMinute: (n) => ` od ${n}. minuty`,
+    operatorFee: '(opłata operatora)',
+    externalStation: 'Stacja zewnętrzna — ładowanie przez ZAspot nie jest tu dostępne.',
+    cheapestTitle: (nearby) => (nearby ? 'Najtańsze w pobliżu (30 km)' : 'Najtańsze stacje'),
+    noPricedStations: 'Brak stacji z opublikowaną ceną',
+    tryDisable: (l) => `. Spróbuj wyłączyć „${l}".`,
+    inThisArea: ' w tym obszarze.',
+    maxPrice: 'Maks. cena',
+    maxPriceHint: 'Stacje bez opublikowanej ceny są ukryte przy aktywnym filtrze.',
+  },
+  hr: {
+    roamingNote: 'Iznos se oduzima od Vašeg ZAspot kredita nakon punjenja. Prikazana cijena već uključuje roaming naknadu. Minimalni kredit: 200 Kč (AC), 500–800 Kč (DC).',
+    loginTitle: 'Prijava',
+    loginMessage: 'Za pokretanje punjenja prijavite se.',
+    cancel: 'Odustani',
+    signIn: 'Prijavi se',
+    debtTitle: 'Dugovanje',
+    debt: (a) => `Od prethodnog punjenja preostaje za platiti ${a} Kč. Nakon nadoplate kredita iznos će se automatski naplatiti i punjenje će ponovno biti moguće.`,
+    topUp: 'Nadoplati kredit',
+    insufficientTitle: 'Nedovoljno kredita',
+    insufficient: (min) => `Za roaming na ovoj punionici potrebno je najmanje ${min} Kč.`,
+    activeTitle: 'Aktivno punjenje',
+    alreadyActive: 'Već imate aktivno roaming punjenje.',
+    error: 'Pogreška',
+    startTitle: 'Pokreni punjenje',
+    pickConnector: 'Odaberite konektor na koji je priključen Vaš automobil.',
+    charge: 'Puni',
+    cheapestA11y: 'Najjeftinije punionice u blizini',
+    cheapest: 'Najjeftinije',
+    loadingMap: 'Učitavanje karte...',
+    loadingRoaming: 'Učitavanje roaming punionica...',
+    fromMinute: (n) => ` od ${n}. minute`,
+    operatorFee: '(naknada operatera)',
+    externalStation: 'Vanjska punionica — punjenje putem ZAspota ovdje nije dostupno.',
+    cheapestTitle: (nearby) => (nearby ? 'Najjeftinije u blizini (30 km)' : 'Najjeftinije punionice'),
+    noPricedStations: 'Nema punionica s objavljenom cijenom',
+    tryDisable: (l) => `. Pokušajte isključiti „${l}".`,
+    inThisArea: ' na ovom području.',
+    maxPrice: 'Maks. cijena',
+    maxPriceHint: 'Punionice bez objavljene cijene skrivene su dok je filter aktivan.',
+  },
+};
+
 export default function MapScreen() {
   const { colors, isDark } = useTheme();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const tx = TEXTS[language];
   const { isFavorite } = useFavorites();
   const { symbol } = useCurrency();
   const insets = useSafeAreaInsets();
@@ -403,7 +595,7 @@ export default function MapScreen() {
   const handleRoamingStart = (station: ChargingStation) => {
     const evses = station.emp_evses ?? [];
     const repId = String(station.id).replace(/^emp-/, '');
-    const note = 'Částka se odečte z vašeho ZAspot kreditu po nabití. Zobrazená cena už obsahuje roamingovou přirážku. Minimální kredit: 200 Kč (AC), 500–800 Kč (DC).';
+    const note = tx.roamingNote;
     const startOn = async (evseId: string, connectorSelected: boolean) => {
             setEmpStarting(true);
             const res = await empRemoteStart(evseId, { connectorSelected });
@@ -414,27 +606,29 @@ export default function MapScreen() {
             } else if (res.status === 401) {
               // Guests see roaming stations too (the list is public) — starting
               // a charge is what needs an account.
-              Alert.alert('Přihlášení', 'Pro zahájení nabíjení se prosím přihlaste.', [
-                { text: 'Zrušit', style: 'cancel' },
-                { text: 'Přihlásit se', onPress: () => router.push('/(auth)/login') },
+              Alert.alert(tx.loginTitle, tx.loginMessage, [
+                { text: tx.cancel, style: 'cancel' },
+                { text: tx.signIn, onPress: () => router.push('/(auth)/login') },
               ]);
             } else if (res.status === 402 && res.data?.reason === 'outstanding_debt') {
               Alert.alert(
-                'Nedoplatek',
-                `Z předchozího nabíjení zbývá doplatit ${(res.data.debt_czk ?? 0).toFixed(2).replace('.', ',')} Kč. Po dobití kreditu se strhne automaticky a nabíjení bude znovu možné.`,
+                tx.debtTitle,
+                tx.debt(language === 'en'
+                  ? (res.data.debt_czk ?? 0).toFixed(2)
+                  : (res.data.debt_czk ?? 0).toFixed(2).replace('.', ',')),
                 [
-                  { text: 'Zrušit', style: 'cancel' },
-                  { text: 'Dobít kredit', onPress: () => router.push('/top-up') },
+                  { text: tx.cancel, style: 'cancel' },
+                  { text: tx.topUp, onPress: () => router.push('/top-up') },
                 ]
               );
             } else if (res.status === 402) {
               const min = res.data?.min_balance_czk ?? 200;
-              Alert.alert('Nedostatečný kredit', `Pro roaming na této stanici je potřeba alespoň ${min} Kč.`);
+              Alert.alert(tx.insufficientTitle, tx.insufficient(min));
             } else if (res.status === 409) {
-              Alert.alert('Aktivní nabíjení', 'Už máte aktivní roamingové nabíjení.');
+              Alert.alert(tx.activeTitle, tx.alreadyActive);
               router.push('/emp-stations');
             } else {
-              Alert.alert('Chyba', remoteStartErrorMessage(res.data));
+              Alert.alert(tx.error, remoteStartErrorMessage(res.data, language));
             }
     };
     // Multi-connector site: the user must say which cable their car is on — the
@@ -443,12 +637,12 @@ export default function MapScreen() {
     // hand off to the roaming screen with its chip picker.
     if (evses.length > 1 && evses.length <= 3) {
       Alert.alert(
-        'Zahájit nabíjení',
-        `${station.name}\n\nVyberte konektor, do kterého je zapojené vaše auto.\n\n${note}`,
+        tx.startTitle,
+        `${station.name}\n\n${tx.pickConnector}\n\n${note}`,
         [
-          { text: 'Zrušit', style: 'cancel' },
+          { text: tx.cancel, style: 'cancel' },
           ...evses.map((e) => ({
-            text: `#${e.evse_id.split('*').pop()} · ${describeEvse(e)}`,
+            text: `#${e.evse_id.split('*').pop()} · ${describeEvse(e, language)}`,
             onPress: () => startOn(e.evse_id, true),
           })),
         ]
@@ -462,9 +656,9 @@ export default function MapScreen() {
     }
     const picked = pickEvseForStart({ evse_id: repId, evses });
     const evseId = picked?.evse_id ?? repId;
-    Alert.alert('Zahájit nabíjení', `${station.name}\n\n${note}`, [
-      { text: 'Zrušit', style: 'cancel' },
-      { text: 'Nabít', onPress: () => startOn(evseId, false) },
+    Alert.alert(tx.startTitle, `${station.name}\n\n${note}`, [
+      { text: tx.cancel, style: 'cancel' },
+      { text: tx.charge, onPress: () => startOn(evseId, false) },
     ]);
   };
 
@@ -763,10 +957,10 @@ export default function MapScreen() {
             style={[styles.cheapestBtn, { backgroundColor: colors.surface }]}
             onPress={() => setShowCheapest(true)}
             accessibilityRole="button"
-            accessibilityLabel="Nejlevnější stanice v okolí"
+            accessibilityLabel={tx.cheapestA11y}
           >
             <Ionicons name="cash-outline" size={16} color={Colors.brand.accentGreen} />
-            <Text style={[styles.countText, { color: colors.text }]} numberOfLines={1}>Nejlevnější</Text>
+            <Text style={[styles.countText, { color: colors.text }]} numberOfLines={1}>{tx.cheapest}</Text>
           </TouchableOpacity>
         </View>
 
@@ -800,7 +994,7 @@ export default function MapScreen() {
         >
           <ActivityIndicator size="small" color={Colors.brand.accentGreen} />
           <Text style={{ color: colors.text, fontSize: 12, fontWeight: '600' }}>
-            {mapStatus !== 'loaded' ? 'Načítání mapy...' : 'Načítání roamingových stanic...'}
+            {mapStatus !== 'loaded' ? tx.loadingMap : tx.loadingRoaming}
           </Text>
         </View>
       )}
@@ -934,7 +1128,7 @@ export default function MapScreen() {
           {isEmpStation(selectedStation) && (selectedStation.price_min_czk ?? 0) > 0 && (
             <Text style={[styles.externalNote, { color: colors.textMuted }]}>
               + {selectedStation.price_min_czk!.toFixed(2)} Kč/min
-              {(selectedStation.min_fee_after_min ?? 0) > 0 ? ` od ${selectedStation.min_fee_after_min}. minuty` : ''} (poplatek operátora)
+              {(selectedStation.min_fee_after_min ?? 0) > 0 ? tx.fromMinute(selectedStation.min_fee_after_min!) : ''} {tx.operatorFee}
             </Text>
           )}
 
@@ -952,7 +1146,7 @@ export default function MapScreen() {
           {/* External station note — we can't charge here through ZAspot */}
           {!isChargeableHere(selectedStation) && (
             <Text style={[styles.externalNote, { color: colors.textMuted }]}>
-              Externí stanice — nabíjení přes ZAspot zde není dostupné.
+              {tx.externalStation}
             </Text>
           )}
 
@@ -998,7 +1192,7 @@ export default function MapScreen() {
                 ) : (
                   <>
                     <Ionicons name="flash" size={20} color="#FFFFFF" />
-                    <Text style={styles.actionBtnPrimaryText}>Nabít</Text>
+                    <Text style={styles.actionBtnPrimaryText}>{tx.charge}</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -1020,7 +1214,7 @@ export default function MapScreen() {
             <View style={styles.cheapestHeader}>
               <Ionicons name="cash-outline" size={20} color={Colors.brand.accentGreen} />
               <Text style={[styles.cheapestTitle, { color: colors.text }]}>
-                Nejlevnější {location ? 'v okolí (30 km)' : 'stanice'}
+                {tx.cheapestTitle(!!location)}
               </Text>
               <TouchableOpacity onPress={() => setShowCheapest(false)}>
                 <Ionicons name="close" size={24} color={colors.textSecondary} />
@@ -1031,8 +1225,8 @@ export default function MapScreen() {
               <ActivityIndicator color={Colors.brand.accentGreen} style={{ padding: 24 }} />
             ) : cheapestNearby.length === 0 ? (
               <Text style={[styles.cheapestEmpty, { color: colors.textMuted }]}>
-                Žádné stanice se zveřejněnou cenou
-                {networkFilter === 'zaspot' ? `. Zkuste zrušit „${t.map.onlyZaspot}".` : ' v této oblasti.'}
+                {tx.noPricedStations}
+                {networkFilter === 'zaspot' ? tx.tryDisable(t.map.onlyZaspot) : tx.inThisArea}
               </Text>
             ) : (
               <ScrollView style={{ maxHeight: 420 }}>
@@ -1247,7 +1441,7 @@ export default function MapScreen() {
                   hidden while this is active */}
               <View style={styles.filterSection}>
                 <Text style={[styles.filterSectionTitle, { color: colors.text }]}>
-                  Max. cena: {filters.maxPrice > 0 ? `${filters.maxPrice} Kč/kWh` : '—'}
+                  {tx.maxPrice}: {filters.maxPrice > 0 ? `${filters.maxPrice} Kč/kWh` : '—'}
                 </Text>
                 <View style={styles.powerButtons}>
                   {[0, 6, 8, 10, 12, 15].map(price => (
@@ -1273,7 +1467,7 @@ export default function MapScreen() {
                   ))}
                 </View>
                 <Text style={[styles.filterHint, { color: colors.textMuted }]}>
-                  Stanice bez zveřejněné ceny jsou při aktivním filtru skryté.
+                  {tx.maxPriceHint}
                 </Text>
               </View>
             </ScrollView>

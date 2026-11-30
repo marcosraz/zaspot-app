@@ -17,6 +17,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LineChart } from 'react-native-chart-kit';
 import { useTheme } from '../../context/ThemeContext';
+import { getLocale } from '../../constants/translations';
+import type { Language } from '../../constants/translations';
+
+const SPOT_TEXTS: Record<Language, { loadError: string; dataSource: string }> = {
+  cz: { loadError: 'Nepodařilo se načíst ceny', dataSource: 'Data: OTE-CR (Operátor trhu s elektřinou)' },
+  en: { loadError: 'Failed to load prices', dataSource: 'Data: OTE-CR (Czech electricity market operator)' },
+  de: { loadError: 'Preise konnten nicht geladen werden', dataSource: 'Daten: OTE-CR (tschechischer Strommarktbetreiber)' },
+  pl: { loadError: 'Nie udało się wczytać cen', dataSource: 'Dane: OTE-CR (czeski operator rynku energii elektrycznej)' },
+  hr: { loadError: 'Cijene nije bilo moguće učitati', dataSource: 'Podaci: OTE-CR (češki operator tržišta električne energije)' },
+};
 import { useLanguage } from '../../context/LanguageContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import { Colors } from '../../constants/colors';
@@ -37,7 +47,7 @@ type TimeRange = 'today' | 'week' | 'month';
 export default function SpotPricesScreen() {
   const scrollPadding = useTabBarScrollPadding();
   const { colors, isDark } = useTheme();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { checkPriceAndNotify } = useNotifications();
   // Global currency selection (shared across the app via CurrencyContext).
   // `format` auto-converts a CZK amount to the selected display currency and
@@ -86,7 +96,7 @@ export default function SpotPricesScreen() {
       setMonthlyData(monthly);
     } catch (err) {
       console.error('Error loading spot prices:', err);
-      setError('Nepodařilo se načíst ceny');
+      setError('load'); // display text resolved at render time (SPOT_TEXTS)
     } finally {
       setLoading(false);
     }
@@ -116,7 +126,7 @@ export default function SpotPricesScreen() {
       return {
         labels: weeklyData.map(d => {
           const date = new Date(d.date);
-          return ['Ne', 'Po', 'Út', 'St', 'Čt', 'Pá', 'So'][date.getDay()];
+          return date.toLocaleDateString(getLocale(language), { weekday: 'short' });
         }),
         values: weeklyData.map(d => unit === 'kwh' ? d.avgPrice : d.avgPrice * 1000),
       };
@@ -207,7 +217,7 @@ export default function SpotPricesScreen() {
         {error && (
           <View style={[styles.errorCard, { backgroundColor: '#FEE2E2' }]}>
             <Ionicons name="warning" size={20} color="#DC2626" />
-            <Text style={styles.errorText}>{error}</Text>
+            <Text style={styles.errorText}>{SPOT_TEXTS[language].loadError}</Text>
           </View>
         )}
 
@@ -494,13 +504,13 @@ export default function SpotPricesScreen() {
         <View style={[styles.sourceCard, { backgroundColor: colors.surface }]}>
           <Ionicons name="information-circle-outline" size={20} color={colors.textMuted} />
           <Text style={[styles.sourceText, { color: colors.textMuted }]}>
-            Data: OTE-CR (Operátor trhu s elektřinou)
+            {SPOT_TEXTS[language].dataSource}
           </Text>
         </View>
 
         {/* Last Updated */}
         <Text style={[styles.lastUpdated, { color: colors.textMuted }]}>
-          {t.spotPrices.lastUpdated}: {new Date().toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}
+          {t.spotPrices.lastUpdated}: {new Date().toLocaleTimeString(getLocale(language), { hour: '2-digit', minute: '2-digit' })}
         </Text>
       </ScrollView>
     </SafeAreaView>

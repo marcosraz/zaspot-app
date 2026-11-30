@@ -12,6 +12,16 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { Colors } from '../../constants/colors';
 import { Layout } from '../../constants/layout';
 import { fetchProduct, ShopProduct, absoluteAssetUrl } from '../../lib/v2Features';
+import { useLanguage } from '../../context/LanguageContext';
+import type { Language } from '../../constants/translations';
+
+const TEXTS: Record<Language, { added: string; toCart: string; quantity: string; addToCart: string; soldOut: string }> = {
+  cz: { added: 'Přidáno do košíku', toCart: 'Do košíku', quantity: 'Množství', addToCart: 'Přidat do košíku', soldOut: 'Vyprodáno' },
+  en: { added: 'Added to cart', toCart: 'Go to cart', quantity: 'Quantity', addToCart: 'Add to cart', soldOut: 'Sold out' },
+  de: { added: 'In den Warenkorb gelegt', toCart: 'Zum Warenkorb', quantity: 'Menge', addToCart: 'In den Warenkorb', soldOut: 'Ausverkauft' },
+  pl: { added: 'Dodano do koszyka', toCart: 'Do koszyka', quantity: 'Ilość', addToCart: 'Dodaj do koszyka', soldOut: 'Wyprzedane' },
+  hr: { added: 'Dodano u košaricu', toCart: 'U košaricu', quantity: 'Količina', addToCart: 'Dodaj u košaricu', soldOut: 'Rasprodano' },
+};
 
 export default function ProductDetailScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -19,6 +29,8 @@ export default function ProductDetailScreen() {
   const router = useRouter();
   const { addToCart } = useShop();
   const { format } = useCurrency();
+  const { language } = useLanguage();
+  const tx = TEXTS[language];
   const [product, setProduct] = useState<ShopProduct | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -44,9 +56,9 @@ export default function ProductDetailScreen() {
 
   const onAdd = () => {
     addToCart(product, quantity);
-    Alert.alert('Přidáno do košíku', `${quantity}× ${product.name}`, [
+    Alert.alert(tx.added, `${quantity}× ${product.name}`, [
       { text: 'OK' },
-      { text: 'Do košíku', onPress: () => router.push('/shop/checkout') },
+      { text: tx.toCart, onPress: () => router.push('/shop/checkout') },
     ]);
   };
 
@@ -65,7 +77,7 @@ export default function ProductDetailScreen() {
           )}
 
           <View style={styles.qtyRow}>
-            <Text style={[styles.qtyLabel, { color: colors.text }]}>Množství</Text>
+            <Text style={[styles.qtyLabel, { color: colors.text }]}>{tx.quantity}</Text>
             <View style={styles.qtyControls}>
               <TouchableOpacity onPress={() => setQuantity((q) => Math.max(1, q - 1))} style={[styles.qtyBtn, { borderColor: colors.border }]}>
                 <Ionicons name="remove" size={20} color={colors.text} />
@@ -86,7 +98,7 @@ export default function ProductDetailScreen() {
           >
             <Ionicons name="cart" size={20} color="#fff" />
             <Text style={styles.addBtnText}>
-              {product.in_stock ? `Přidat do košíku · ${format(product.price_czk * quantity, { decimals: 0 })}` : 'Vyprodáno'}
+              {product.in_stock ? `${tx.addToCart} · ${format(product.price_czk * quantity, { decimals: 0 })}` : tx.soldOut}
             </Text>
           </TouchableOpacity>
         </View>

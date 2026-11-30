@@ -230,7 +230,9 @@ export async function fetchMyCards(): Promise<{ ok: boolean; status: number; dat
       // PAN is fetched separately (GP WS getTokenStatus, follow-up).
       cards = [{
         id: 'default',
-        masked_pan: res.data.card_pattern || 'Uložená karta',
+        // Empty when GP gave no PANPATTERN — the UI shows a localized
+        // "Saved card" label instead (cards screen) or omits the PAN (top-up hint).
+        masked_pan: res.data.card_pattern || '',
         expiry: '',
         card_brand: null,
         is_default: true,

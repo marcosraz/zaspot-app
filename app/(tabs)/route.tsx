@@ -20,6 +20,19 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { getLocale } from '../../constants/translations';
+import type { Language } from '../../constants/translations';
+
+const ROUTE_TEXTS: Record<Language, {
+  chargingStops: string; includeRoaming: string; preferCheapest: string;
+  minPower: string; maxPrice: string; all: string; noLimit: string;
+}> = {
+  cz: { chargingStops: 'Nabíjecí zastávky', includeRoaming: 'Včetně roamingu', preferCheapest: 'Preferovat nejlevnější', minPower: 'Min. výkon', maxPrice: 'Max. cena', all: 'vše', noLimit: 'bez limitu' },
+  en: { chargingStops: 'Charging stops', includeRoaming: 'Include roaming', preferCheapest: 'Prefer cheapest', minPower: 'Min. power', maxPrice: 'Max. price', all: 'all', noLimit: 'no limit' },
+  de: { chargingStops: 'Ladestopps', includeRoaming: 'Inklusive Roaming', preferCheapest: 'Günstigste bevorzugen', minPower: 'Min. Leistung', maxPrice: 'Max. Preis', all: 'alle', noLimit: 'kein Limit' },
+  pl: { chargingStops: 'Postoje na ładowanie', includeRoaming: 'Z roamingiem', preferCheapest: 'Preferuj najtańsze', minPower: 'Min. moc', maxPrice: 'Maks. cena', all: 'wszystkie', noLimit: 'bez limitu' },
+  hr: { chargingStops: 'Stanke za punjenje', includeRoaming: 'Uključujući roaming', preferCheapest: 'Prednost najjeftinijima', minPower: 'Min. snaga', maxPrice: 'Maks. cijena', all: 'sve', noLimit: 'bez ograničenja' },
+};
 import { useVehicle } from '../../context/VehicleContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import { Colors } from '../../constants/colors';
@@ -36,7 +49,8 @@ import { openNavigationTo } from '../../lib/navigation';
 export default function RouteScreen() {
   const scrollPadding = useTabBarScrollPadding();
   const { colors, isDark } = useTheme();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const rt = ROUTE_TEXTS[language];
   const { settings, activeVehicle } = useVehicle();
   const { format } = useCurrency();
 
@@ -189,8 +203,9 @@ export default function RouteScreen() {
   const formatDistance = (km: number) => {
     // Localised thousand separator, rounded to whole km for legibility.
     // Short distances under 10 km still show one decimal so "8.5 km" stays useful.
-    if (km < 10) return `${km.toFixed(1).replace('.', ',')} km`;
-    return `${Math.round(km).toLocaleString('cs-CZ')} km`;
+    const locale = getLocale(language);
+    if (km < 10) return `${km.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
+    return `${Math.round(km).toLocaleString(locale)} km`;
   };
 
   return (
@@ -282,7 +297,7 @@ export default function RouteScreen() {
               <View style={[styles.noVehicleBanner, { backgroundColor: '#F59E0B' + '15' }]}>
                 <Ionicons name="information-circle" size={18} color="#F59E0B" />
                 <Text style={[styles.noVehicleText, { color: colors.textSecondary }]}>
-                  {t.route.noVehicleHint || 'Vyberte si vozidlo v profilu pro přesnější výpočet'}
+                  {t.route.noVehicleHint}
                 </Text>
               </View>
             )}
@@ -338,7 +353,7 @@ export default function RouteScreen() {
 
           {/* Charging-stop preferences */}
           <View style={[styles.optionsCard, { backgroundColor: colors.surface }]}>
-            <Text style={[styles.optionsTitle, { color: colors.text }]}>Nabíjecí zastávky</Text>
+            <Text style={[styles.optionsTitle, { color: colors.text }]}>{rt.chargingStops}</Text>
 
             <View style={styles.optionsTogglesRow}>
               <TouchableOpacity
@@ -350,7 +365,7 @@ export default function RouteScreen() {
                   size={18}
                   color={includeRoaming ? Colors.brand.accentGreen : colors.textMuted}
                 />
-                <Text style={[styles.optionToggleText, { color: colors.text }]}>Včetně roamingu</Text>
+                <Text style={[styles.optionToggleText, { color: colors.text }]}>{rt.includeRoaming}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -362,12 +377,12 @@ export default function RouteScreen() {
                   size={18}
                   color={preferCheapest ? Colors.brand.accentGreen : colors.textMuted}
                 />
-                <Text style={[styles.optionToggleText, { color: colors.text }]}>Preferovat nejlevnější</Text>
+                <Text style={[styles.optionToggleText, { color: colors.text }]}>{rt.preferCheapest}</Text>
               </TouchableOpacity>
             </View>
 
             <Text style={[styles.optionLabel, { color: colors.textSecondary }]}>
-              Min. výkon: {minPowerKw > 0 ? `${minPowerKw} kW` : 'vše'}
+              {rt.minPower}: {minPowerKw > 0 ? `${minPowerKw} kW` : rt.all}
             </Text>
             <View style={styles.optionChipsRow}>
               {[0, 50, 100, 150].map((p) => (
@@ -381,14 +396,14 @@ export default function RouteScreen() {
                   onPress={() => setMinPowerKw(p)}
                 >
                   <Text style={[styles.optionChipText, { color: minPowerKw === p ? '#fff' : colors.text }]}>
-                    {p === 0 ? 'vše' : `${p}+`}
+                    {p === 0 ? rt.all : `${p}+`}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
 
             <Text style={[styles.optionLabel, { color: colors.textSecondary }]}>
-              Max. cena: {maxPriceCzkKwh > 0 ? `${maxPriceCzkKwh} Kč/kWh` : 'bez limitu'}
+              {rt.maxPrice}: {maxPriceCzkKwh > 0 ? `${maxPriceCzkKwh} Kč/kWh` : rt.noLimit}
             </Text>
             <View style={styles.optionChipsRow}>
               {[0, 8, 10, 12, 15].map((p) => (
@@ -402,7 +417,7 @@ export default function RouteScreen() {
                   onPress={() => setMaxPriceCzkKwh(p)}
                 >
                   <Text style={[styles.optionChipText, { color: maxPriceCzkKwh === p ? '#fff' : colors.text }]}>
-                    {p === 0 ? 'vše' : `≤${p}`}
+                    {p === 0 ? rt.all : `≤${p}`}
                   </Text>
                 </TouchableOpacity>
               ))}

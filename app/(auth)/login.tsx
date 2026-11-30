@@ -213,6 +213,18 @@ export default function LoginScreen() {
       apple_signin_failed: 'Logowanie Apple nie powiodło się. Spróbuj ponownie lub użyj e-maila.',
       play_services: 'Usługi Google Play niedostępne lub nieaktualne.',
     },
+    hr: {
+      invalid_credentials: 'Neispravna e-pošta ili lozinka',
+      too_many_attempts: 'Previše pokušaja. Pokušajte ponovno za 15 minuta.',
+      network_error: 'Pogreška veze. Provjerite internetsku vezu.',
+      email_required: 'Unesite e-poštu',
+      email_invalid: 'Nevaljana e-pošta',
+      password_required: 'Unesite lozinku',
+      password_short: 'Lozinka mora imati najmanje 6 znakova',
+      google_signin_failed: 'Prijava putem Googlea nije uspjela. Pokušajte ponovno ili upotrijebite e-poštu.',
+      apple_signin_failed: 'Prijava putem Applea nije uspjela. Pokušajte ponovno ili upotrijebite e-poštu.',
+      play_services: 'Usluge Google Play nisu dostupne ili su zastarjele.',
+    },
   };
 
   const { language } = useLanguage();
@@ -262,6 +274,17 @@ export default function LoginScreen() {
       noAccount: 'Nie masz konta?',
       register: 'Zarejestruj się',
       skipLogin: 'Kontynuuj bez logowania',
+    },
+    hr: {
+      title: 'Prijava',
+      subtitle: 'Dobro došli natrag u ZAspot',
+      email: 'E-pošta',
+      password: 'Lozinka',
+      login: 'Prijavi se',
+      forgotPassword: 'Zaboravili ste lozinku?',
+      noAccount: 'Nemate račun?',
+      register: 'Registrirajte se',
+      skipLogin: 'Nastavi bez prijave',
     },
   };
 
@@ -450,7 +473,7 @@ export default function LoginScreen() {
           <View style={styles.dividerRow}>
             <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
             <Text style={[styles.dividerText, { color: colors.textMuted }]}>
-              {language === 'de' ? 'oder' : language === 'cz' ? 'nebo' : language === 'pl' ? 'lub' : 'or'}
+              {language === 'de' ? 'oder' : language === 'cz' ? 'nebo' : language === 'pl' ? 'lub' : language === 'hr' ? 'ili' : 'or'}
             </Text>
             <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
           </View>
@@ -475,6 +498,7 @@ export default function LoginScreen() {
                   {language === 'de' ? 'Mit Google anmelden'
                     : language === 'cz' ? 'Přihlásit přes Google'
                     : language === 'pl' ? 'Zaloguj przez Google'
+                    : language === 'hr' ? 'Prijava putem Googlea'
                     : 'Continue with Google'}
                 </Text>
               </>

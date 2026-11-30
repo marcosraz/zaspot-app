@@ -18,6 +18,16 @@ import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { useTheme } from '../../context/ThemeContext';
 import { useFocusedInterval } from '../../hooks/useFocusedInterval';
+import { getLocale } from '../../constants/translations';
+import type { Language } from '../../constants/translations';
+
+const HOME_TEXTS: Record<Language, { locationDenied: string; enableGps: string; favoriteStations: string }> = {
+  cz: { locationDenied: 'Přístup k poloze není povolen', enableGps: 'Aktivujte GPS pro zobrazení stanic poblíž', favoriteStations: 'Oblíbené stanice' },
+  en: { locationDenied: 'Location access is not allowed', enableGps: 'Enable GPS to see nearby stations', favoriteStations: 'Favourite stations' },
+  de: { locationDenied: 'Standortzugriff ist nicht erlaubt', enableGps: 'Aktivieren Sie GPS, um Ladestationen in der Nähe anzuzeigen', favoriteStations: 'Favorisierte Ladestationen' },
+  pl: { locationDenied: 'Brak dostępu do lokalizacji', enableGps: 'Włącz GPS, aby zobaczyć pobliskie stacje', favoriteStations: 'Ulubione stacje' },
+  hr: { locationDenied: 'Pristup lokaciji nije dopušten', enableGps: 'Uključite GPS za prikaz obližnjih punionica', favoriteStations: 'Omiljene punionice' },
+};
 import { useLanguage } from '../../context/LanguageContext';
 import { useFavorites } from '../../context/FavoritesContext';
 import { useNotifications } from '../../context/NotificationsContext';
@@ -123,7 +133,7 @@ export default function HomeScreen() {
           setLocationError(null);
         }
       } else {
-        setLocationError('Přístup k poloze není povolen');
+        setLocationError('denied'); // display text resolved at render time (HOME_TEXTS)
       }
     } catch (error) {
       console.error('Error loading nearby stations:', error);
@@ -437,7 +447,7 @@ export default function HomeScreen() {
           <>
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                <Ionicons name="heart" size={18} color={Colors.brand.accentGreen} /> Oblíbené stanice
+                <Ionicons name="heart" size={18} color={Colors.brand.accentGreen} /> {HOME_TEXTS[language].favoriteStations}
               </Text>
               {favorites.length > 3 && (
                 <TouchableOpacity onPress={() => router.push('/map')}>
@@ -556,7 +566,7 @@ export default function HomeScreen() {
             <View style={styles.nearbyContent}>
               <Ionicons name="location" size={40} color={Colors.brand.accentGreen} />
               <Text style={[styles.nearbyText, { color: colors.textSecondary }]}>
-                {locationError || 'Aktivujte GPS pro zobrazení stanic poblíž'}
+                {locationError ? HOME_TEXTS[language].locationDenied : HOME_TEXTS[language].enableGps}
               </Text>
               <TouchableOpacity
                 style={styles.enableLocationBtn}
@@ -573,7 +583,7 @@ export default function HomeScreen() {
         {/* Data source info */}
         <View style={styles.dataSource}>
           <Text style={[styles.dataSourceText, { color: colors.textMuted }]}>
-            Ceny: OTE-CR • Aktualizováno: {new Date().toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}
+            OTE-CR • {t.spotPrices.lastUpdated}: {new Date().toLocaleTimeString(getLocale(language), { hour: '2-digit', minute: '2-digit' })}
           </Text>
         </View>
       </ScrollView>

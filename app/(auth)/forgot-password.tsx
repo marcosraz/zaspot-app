@@ -82,6 +82,18 @@ export default function ForgotPasswordScreen() {
       email_invalid: 'Nieprawidłowy e-mail',
       network_error: 'Błąd połączenia',
     },
+    hr: {
+      title: 'Zaboravljena lozinka',
+      subtitle: 'Unesite svoju e-poštu i poslat ćemo Vam poveznicu za ponovno postavljanje lozinke.',
+      email: 'E-pošta',
+      send: 'Pošalji poveznicu',
+      sentTitle: 'E-pošta je poslana!',
+      sentMessage: 'Ako postoji račun s ovom e-poštom, poslali smo Vam poveznicu za ponovno postavljanje lozinke. Provjerite svoj pretinac e-pošte.',
+      backToLogin: 'Natrag na prijavu',
+      email_required: 'Unesite e-poštu',
+      email_invalid: 'Nevaljana e-pošta',
+      network_error: 'Pogreška veze',
+    },
   };
 
   const l = labels[language] || labels.en;

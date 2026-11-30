@@ -10,16 +10,91 @@ import { useTheme } from '../../context/ThemeContext';
 import { Colors } from '../../constants/colors';
 import { Layout } from '../../constants/layout';
 import { requestMagicLink } from '../../lib/v2Features';
+import { useLanguage } from '../../context/LanguageContext';
+import type { Language } from '../../constants/translations';
+
+const TEXTS: Record<Language, {
+  invalidEmail: string; error: string; sendFailed: string; checkEmail: string; sentTo: (email: string) => string;
+  backToLogin: string; title: string; subtitle: string; placeholder: string; send: string; usePassword: string;
+}> = {
+  cz: {
+    invalidEmail: 'Neplatný e-mail',
+    error: 'Chyba',
+    sendFailed: 'Magic link se nepodařilo odeslat. Zkuste klasické přihlášení.',
+    checkEmail: 'Zkontrolujte e-mail',
+    sentTo: (e) => `Odeslali jsme přihlašovací odkaz na ${e}. Klikněte na odkaz v e-mailu.`,
+    backToLogin: 'Zpět na přihlášení',
+    title: 'Přihlášení e-mailem',
+    subtitle: 'Pošleme vám odkaz, kliknutím na který se automaticky přihlásíte.',
+    placeholder: 'vas@email.cz',
+    send: 'Poslat magic link',
+    usePassword: 'Použít heslo',
+  },
+  en: {
+    invalidEmail: 'Invalid email',
+    error: 'Error',
+    sendFailed: 'The magic link could not be sent. Try signing in with your password.',
+    checkEmail: 'Check your email',
+    sentTo: (e) => `We sent a sign-in link to ${e}. Click the link in the email.`,
+    backToLogin: 'Back to sign in',
+    title: 'Sign in with email',
+    subtitle: 'We will send you a link — tap it to sign in automatically.',
+    placeholder: 'you@email.com',
+    send: 'Send magic link',
+    usePassword: 'Use password',
+  },
+  de: {
+    invalidEmail: 'Ungültige E-Mail',
+    error: 'Fehler',
+    sendFailed: 'Der Magic Link konnte nicht gesendet werden. Versuchen Sie die Anmeldung mit Passwort.',
+    checkEmail: 'Prüfen Sie Ihre E-Mails',
+    sentTo: (e) => `Wir haben einen Anmeldelink an ${e} gesendet. Klicken Sie auf den Link in der E-Mail.`,
+    backToLogin: 'Zurück zur Anmeldung',
+    title: 'Anmeldung per E-Mail',
+    subtitle: 'Wir senden Ihnen einen Link, mit dem Sie automatisch angemeldet werden.',
+    placeholder: 'ihre@email.de',
+    send: 'Magic Link senden',
+    usePassword: 'Passwort verwenden',
+  },
+  pl: {
+    invalidEmail: 'Nieprawidłowy e-mail',
+    error: 'Błąd',
+    sendFailed: 'Nie udało się wysłać magic linku. Spróbuj zalogować się hasłem.',
+    checkEmail: 'Sprawdź e-mail',
+    sentTo: (e) => `Wysłaliśmy link do logowania na adres ${e}. Kliknij link w wiadomości.`,
+    backToLogin: 'Powrót do logowania',
+    title: 'Logowanie przez e-mail',
+    subtitle: 'Wyślemy Ci link — po jego kliknięciu zalogujesz się automatycznie.',
+    placeholder: 'twoj@email.pl',
+    send: 'Wyślij magic link',
+    usePassword: 'Użyj hasła',
+  },
+  hr: {
+    invalidEmail: 'Nevaljana e-pošta',
+    error: 'Pogreška',
+    sendFailed: 'Magic link nije bilo moguće poslati. Pokušajte se prijaviti lozinkom.',
+    checkEmail: 'Provjerite e-poštu',
+    sentTo: (e) => `Poslali smo poveznicu za prijavu na ${e}. Kliknite na poveznicu u e-poruci.`,
+    backToLogin: 'Natrag na prijavu',
+    title: 'Prijava e-poštom',
+    subtitle: 'Poslat ćemo Vam poveznicu — klikom na nju automatski ćete se prijaviti.',
+    placeholder: 'vasa@email.hr',
+    send: 'Pošalji magic link',
+    usePassword: 'Koristi lozinku',
+  },
+};
 
 export default function MagicLinkScreen() {
   const { colors } = useTheme();
+  const { language } = useLanguage();
+  const tx = TEXTS[language];
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const send = async () => {
     if (!email.trim().includes('@')) {
-      Alert.alert('Neplatný e-mail');
+      Alert.alert(tx.invalidEmail);
       return;
     }
     setSubmitting(true);
@@ -28,7 +103,7 @@ export default function MagicLinkScreen() {
     if (res.ok && res.data?.success) {
       setSent(true);
     } else {
-      Alert.alert('Chyba', 'Magic link se nepodařilo odeslat. Zkuste klasické přihlášení.');
+      Alert.alert(tx.error, tx.sendFailed);
     }
   };
 
@@ -39,24 +114,24 @@ export default function MagicLinkScreen() {
           <Ionicons name="mail" size={48} color={Colors.brand.accentGreen} />
           {sent ? (
             <>
-              <Text style={[styles.title, { color: colors.text }]}>Zkontrolujte e-mail</Text>
+              <Text style={[styles.title, { color: colors.text }]}>{tx.checkEmail}</Text>
               <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                Odeslali jsme přihlašovací odkaz na {email}. Klikněte na odkaz v e-mailu.
+                {tx.sentTo(email)}
               </Text>
               <TouchableOpacity onPress={() => router.replace('/(auth)/login')} style={[styles.btn, { backgroundColor: Colors.brand.accentGreen }]}>
-                <Text style={styles.btnText}>Zpět na přihlášení</Text>
+                <Text style={styles.btnText}>{tx.backToLogin}</Text>
               </TouchableOpacity>
             </>
           ) : (
             <>
-              <Text style={[styles.title, { color: colors.text }]}>Přihlášení e-mailem</Text>
+              <Text style={[styles.title, { color: colors.text }]}>{tx.title}</Text>
               <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                Pošleme vám odkaz, kliknutím na který se automaticky přihlásíte.
+                {tx.subtitle}
               </Text>
               <TextInput
                 value={email}
                 onChangeText={setEmail}
-                placeholder="vas@email.cz"
+                placeholder={tx.placeholder}
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 keyboardType="email-address"
@@ -67,10 +142,10 @@ export default function MagicLinkScreen() {
                 disabled={submitting}
                 style={[styles.btn, { backgroundColor: Colors.brand.accentGreen, opacity: submitting ? 0.6 : 1 }]}
               >
-                {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Poslat magic link</Text>}
+                {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>{tx.send}</Text>}
               </TouchableOpacity>
               <TouchableOpacity onPress={() => router.back()}>
-                <Text style={[styles.altLink, { color: colors.textSecondary }]}>Použít heslo</Text>
+                <Text style={[styles.altLink, { color: colors.textSecondary }]}>{tx.usePassword}</Text>
               </TouchableOpacity>
             </>
           )}

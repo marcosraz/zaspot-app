@@ -12,12 +12,19 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { Colors } from '../../constants/colors';
 import { Layout } from '../../constants/layout';
 import { fetchProducts, ShopProduct, absoluteAssetUrl } from '../../lib/v2Features';
+import { useLanguage } from '../../context/LanguageContext';
+import type { Language } from '../../constants/translations';
+
+const SOLD_OUT: Record<Language, string> = {
+  cz: 'Vyprodáno', en: 'Sold out', de: 'Ausverkauft', pl: 'Wyprzedane', hr: 'Rasprodano',
+};
 
 export default function ShopScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { itemCount } = useShop();
   const { format } = useCurrency();
+  const { language } = useLanguage();
   const [products, setProducts] = useState<ShopProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -90,7 +97,7 @@ export default function ShopScreen() {
                 <View style={styles.priceRow}>
                   <Text style={[styles.price, { color: Colors.brand.accentGreen }]}>{format(p.price_czk, { decimals: 0 })}</Text>
                   {!p.in_stock && (
-                    <Text style={[styles.outOfStock, { color: colors.error }]}>Vyprodáno</Text>
+                    <Text style={[styles.outOfStock, { color: colors.error }]}>{SOLD_OUT[language]}</Text>
                   )}
                 </View>
               </View>

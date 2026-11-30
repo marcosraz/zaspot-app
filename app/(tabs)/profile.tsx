@@ -20,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import type { Language } from '../../constants/translations';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useAuth } from '../../context/AuthContext';
 import { useCredit } from '../../context/CreditContext';
@@ -268,7 +269,9 @@ export default function ProfileScreen() {
   }, {} as Record<string, VehicleProfile[]>);
 
   const getCurrentLanguageName = () => {
-    return availableLanguages.find(l => l.code === language)?.nativeName || 'Čeština';
+    // availableLanguages covers every Language (incl. 'hr' → Hrvatski); the map is only a safety net.
+    const nativeNames: Record<Language, string> = { cz: 'Čeština', en: 'English', de: 'Deutsch', pl: 'Polski', hr: 'Hrvatski' };
+    return availableLanguages.find(l => l.code === language)?.nativeName || nativeNames[language];
   };
 
   const handleContactPress = () => {

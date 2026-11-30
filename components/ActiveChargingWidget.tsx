@@ -25,12 +25,24 @@ import { parseDbDateMs } from '../lib/dates';
 import { Layout } from '../constants/layout';
 import PressableScale from './ui/PressableScale';
 import { useFocusedInterval } from '../hooks/useFocusedInterval';
+import { useLanguage } from '../context/LanguageContext';
+import type { Language } from '../constants/translations';
+
+const TEXTS: Record<Language, { active: string; duration: string; battery: string }> = {
+  cz: { active: 'Nabíjení aktivní', duration: 'doba', battery: 'baterie' },
+  en: { active: 'Charging active', duration: 'time', battery: 'battery' },
+  de: { active: 'Ladevorgang aktiv', duration: 'Dauer', battery: 'Akku' },
+  pl: { active: 'Ładowanie aktywne', duration: 'czas', battery: 'bateria' },
+  hr: { active: 'Punjenje aktivno', duration: 'trajanje', battery: 'baterija' },
+};
 
 const POLL_INTERVAL = 10_000; // 10 seconds
 
 export default function ActiveChargingWidget() {
   const { user } = useAuth();
   const router = useRouter();
+  const { language } = useLanguage();
+  const tx = TEXTS[language];
   const [session, setSession] = useState<UserTransaction | null>(null);
   const [elapsed, setElapsed] = useState('');
 
@@ -109,7 +121,7 @@ export default function ActiveChargingWidget() {
       <PressableScale
         style={styles.container}
         onPress={() => router.push(`/station/${session.chargePointId}`)}
-        accessibilityLabel={`Aktivní nabíjení: ${session.chargePointName}`}
+        accessibilityLabel={`${tx.active}: ${session.chargePointName}`}
       >
         <LinearGradient
           colors={['#2563EB', '#0D9488']}
@@ -126,7 +138,7 @@ export default function ActiveChargingWidget() {
                   <Ionicons name="flash" size={14} color="#FFFFFF" />
                 </View>
               </View>
-              <Text style={styles.headerTitle}>Nabíjení aktivní</Text>
+              <Text style={styles.headerTitle}>{tx.active}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.7)" />
           </View>
@@ -157,7 +169,7 @@ export default function ActiveChargingWidget() {
             <View style={styles.statItem}>
               <Ionicons name="time-outline" size={16} color="rgba(255,255,255,0.7)" />
               <Text style={styles.statValue}>{elapsed}</Text>
-              <Text style={styles.statLabel}>doba</Text>
+              <Text style={styles.statLabel}>{tx.duration}</Text>
             </View>
 
             {/* Battery SoC — only when the car/charger actually reports it over OCPP */}
@@ -167,7 +179,7 @@ export default function ActiveChargingWidget() {
                 <View style={styles.statItem}>
                   <Ionicons name="battery-half-outline" size={16} color="rgba(255,255,255,0.7)" />
                   <Text style={styles.statValue}>{soc}%</Text>
-                  <Text style={styles.statLabel}>baterie</Text>
+                  <Text style={styles.statLabel}>{tx.battery}</Text>
                 </View>
               </>
             )}

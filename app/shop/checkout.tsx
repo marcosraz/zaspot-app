@@ -14,6 +14,88 @@ import { useAuth } from '../../context/AuthContext';
 import { Colors } from '../../constants/colors';
 import { Layout } from '../../constants/layout';
 import { shopCheckout } from '../../lib/v2Features';
+import { useLanguage } from '../../context/LanguageContext';
+import type { Language } from '../../constants/translations';
+
+const TEXTS: Record<Language, {
+  loginTitle: string; loginMsg: string; addressTitle: string; addressMsg: string;
+  lowCreditTitle: string; lowCreditMsg: string; error: string; orderFailed: string;
+  finishPaymentTitle: string; finishPaymentMsg: string; done: string; doneMsg: string;
+  cart: string; cartEmpty: string; browseShop: string; addressLabel: string; addressPlaceholder: string;
+  paymentMethod: string; card: string; cardSub: string; wallet: string; walletSub: (total: string) => string;
+  subtotal: string; discount: string; total: string; checkout: string;
+}> = {
+  cz: {
+    loginTitle: 'Přihlášení', loginMsg: 'Pro nákup se musíte přihlásit',
+    addressTitle: 'Doručovací adresa', addressMsg: 'Vyplňte adresu doručení',
+    lowCreditTitle: 'Nedostatek kreditu', lowCreditMsg: 'Dobijte kredit nebo zvolte platbu kartou',
+    error: 'Chyba', orderFailed: 'Objednávku se nepodařilo vytvořit',
+    finishPaymentTitle: 'Dokončete platbu',
+    finishPaymentMsg: 'Platba pokračuje v prohlížeči. Po úspěšném zaplacení bude objednávka zpracována.',
+    done: 'Hotovo', doneMsg: 'Objednávka byla vytvořena a zaplacena z peněženky',
+    cart: 'Košík', cartEmpty: 'Košík je prázdný', browseShop: 'Prozkoumat obchod',
+    addressLabel: 'Doručovací adresa', addressPlaceholder: 'Ulice, město, PSČ',
+    paymentMethod: 'Platební metoda', card: 'Karta (GP webpay)', cardSub: 'Online platba kartou',
+    wallet: 'Peněženka', walletSub: (t) => `Sleva 5% · konečně ${t}`,
+    subtotal: 'Mezisoučet', discount: 'Sleva (5%)', total: 'Celkem', checkout: 'Dokončit objednávku',
+  },
+  en: {
+    loginTitle: 'Sign in', loginMsg: 'You need to sign in to make a purchase',
+    addressTitle: 'Delivery address', addressMsg: 'Please enter a delivery address',
+    lowCreditTitle: 'Insufficient credit', lowCreditMsg: 'Top up your credit or choose card payment',
+    error: 'Error', orderFailed: 'The order could not be created',
+    finishPaymentTitle: 'Complete the payment',
+    finishPaymentMsg: 'The payment continues in your browser. Once paid, your order will be processed.',
+    done: 'Done', doneMsg: 'The order was created and paid from your wallet',
+    cart: 'Cart', cartEmpty: 'Your cart is empty', browseShop: 'Browse the shop',
+    addressLabel: 'Delivery address', addressPlaceholder: 'Street, city, postcode',
+    paymentMethod: 'Payment method', card: 'Card (GP webpay)', cardSub: 'Online card payment',
+    wallet: 'Wallet', walletSub: (t) => `5% discount · total ${t}`,
+    subtotal: 'Subtotal', discount: 'Discount (5%)', total: 'Total', checkout: 'Place order',
+  },
+  de: {
+    loginTitle: 'Anmeldung', loginMsg: 'Für einen Kauf müssen Sie sich anmelden',
+    addressTitle: 'Lieferadresse', addressMsg: 'Bitte geben Sie eine Lieferadresse ein',
+    lowCreditTitle: 'Guthaben nicht ausreichend', lowCreditMsg: 'Laden Sie Guthaben auf oder wählen Sie Kartenzahlung',
+    error: 'Fehler', orderFailed: 'Die Bestellung konnte nicht erstellt werden',
+    finishPaymentTitle: 'Zahlung abschließen',
+    finishPaymentMsg: 'Die Zahlung wird im Browser fortgesetzt. Nach erfolgreicher Zahlung wird Ihre Bestellung bearbeitet.',
+    done: 'Fertig', doneMsg: 'Die Bestellung wurde erstellt und mit dem Guthaben bezahlt',
+    cart: 'Warenkorb', cartEmpty: 'Ihr Warenkorb ist leer', browseShop: 'Shop entdecken',
+    addressLabel: 'Lieferadresse', addressPlaceholder: 'Straße, Ort, PLZ',
+    paymentMethod: 'Zahlungsart', card: 'Karte (GP webpay)', cardSub: 'Online-Kartenzahlung',
+    wallet: 'Guthaben', walletSub: (t) => `5 % Rabatt · gesamt ${t}`,
+    subtotal: 'Zwischensumme', discount: 'Rabatt (5 %)', total: 'Gesamt', checkout: 'Bestellung abschließen',
+  },
+  pl: {
+    loginTitle: 'Logowanie', loginMsg: 'Aby dokonać zakupu, musisz się zalogować',
+    addressTitle: 'Adres dostawy', addressMsg: 'Podaj adres dostawy',
+    lowCreditTitle: 'Za mało środków', lowCreditMsg: 'Doładuj środki lub wybierz płatność kartą',
+    error: 'Błąd', orderFailed: 'Nie udało się utworzyć zamówienia',
+    finishPaymentTitle: 'Dokończ płatność',
+    finishPaymentMsg: 'Płatność jest kontynuowana w przeglądarce. Po udanej płatności zamówienie zostanie zrealizowane.',
+    done: 'Gotowe', doneMsg: 'Zamówienie zostało utworzone i opłacone z portfela',
+    cart: 'Koszyk', cartEmpty: 'Koszyk jest pusty', browseShop: 'Przeglądaj sklep',
+    addressLabel: 'Adres dostawy', addressPlaceholder: 'Ulica, miasto, kod pocztowy',
+    paymentMethod: 'Metoda płatności', card: 'Karta (GP webpay)', cardSub: 'Płatność kartą online',
+    wallet: 'Portfel', walletSub: (t) => `Rabat 5% · łącznie ${t}`,
+    subtotal: 'Suma częściowa', discount: 'Rabat (5%)', total: 'Razem', checkout: 'Złóż zamówienie',
+  },
+  hr: {
+    loginTitle: 'Prijava', loginMsg: 'Za kupnju se morate prijaviti',
+    addressTitle: 'Adresa dostave', addressMsg: 'Unesite adresu dostave',
+    lowCreditTitle: 'Nedovoljno kredita', lowCreditMsg: 'Nadoplatite kredit ili odaberite plaćanje karticom',
+    error: 'Greška', orderFailed: 'Narudžbu nije bilo moguće izraditi',
+    finishPaymentTitle: 'Dovršite plaćanje',
+    finishPaymentMsg: 'Plaćanje se nastavlja u pregledniku. Nakon uspješnog plaćanja Vaša će narudžba biti obrađena.',
+    done: 'Gotovo', doneMsg: 'Narudžba je izrađena i plaćena iz novčanika',
+    cart: 'Košarica', cartEmpty: 'Košarica je prazna', browseShop: 'Pregledajte trgovinu',
+    addressLabel: 'Adresa dostave', addressPlaceholder: 'Ulica, grad, poštanski broj',
+    paymentMethod: 'Način plaćanja', card: 'Kartica (GP webpay)', cardSub: 'Online plaćanje karticom',
+    wallet: 'Novčanik', walletSub: (t) => `Popust 5 % · ukupno ${t}`,
+    subtotal: 'Međuzbroj', discount: 'Popust (5 %)', total: 'Ukupno', checkout: 'Dovrši narudžbu',
+  },
+};
 
 export default function CheckoutScreen() {
   const { colors } = useTheme();
@@ -25,6 +107,8 @@ export default function CheckoutScreen() {
   const [address, setAddress] = useState('');
   const [method, setMethod] = useState<'card' | 'wallet'>('card');
   const [submitting, setSubmitting] = useState(false);
+  const { language } = useLanguage();
+  const tx = TEXTS[language];
 
   const walletDiscount = method === 'wallet' ? Math.round(total * 0.05) : 0;
   const finalTotal = total - walletDiscount;
@@ -32,15 +116,15 @@ export default function CheckoutScreen() {
 
   const onCheckout = async () => {
     if (!isAuthenticated) {
-      Alert.alert('Přihlášení', 'Pro nákup se musíte přihlásit');
+      Alert.alert(tx.loginTitle, tx.loginMsg);
       return;
     }
     if (!address.trim()) {
-      Alert.alert('Doručovací adresa', 'Vyplňte adresu doručení');
+      Alert.alert(tx.addressTitle, tx.addressMsg);
       return;
     }
     if (walletInsufficient) {
-      Alert.alert('Nedostatek kreditu', 'Dobijte kredit nebo zvolte platbu kartou');
+      Alert.alert(tx.lowCreditTitle, tx.lowCreditMsg);
       return;
     }
 
@@ -53,7 +137,7 @@ export default function CheckoutScreen() {
     setSubmitting(false);
 
     if (!res.ok || !res.data.success) {
-      Alert.alert('Chyba', res.data.error ?? 'Objednávku se nepodařilo vytvořit');
+      Alert.alert(tx.error, res.data.error ?? tx.orderFailed);
       return;
     }
 
@@ -66,8 +150,8 @@ export default function CheckoutScreen() {
       // Payment is NOT confirmed yet — keep the cart so an aborted/failed 3DS
       // doesn't wipe it, and don't claim success we can't verify.
       Alert.alert(
-        'Dokončete platbu',
-        'Platba pokračuje v prohlížeči. Po úspěšném zaplacení bude objednávka zpracována.',
+        tx.finishPaymentTitle,
+        tx.finishPaymentMsg,
         [{ text: 'OK', onPress: () => router.replace('/shop') }]
       );
       return;
@@ -76,7 +160,7 @@ export default function CheckoutScreen() {
     // Wallet path: the server already debited the credit — reflect it immediately.
     clearCart();
     refreshBalance();
-    Alert.alert('Hotovo', 'Objednávka byla vytvořena a zaplacena z peněženky', [
+    Alert.alert(tx.done, tx.doneMsg, [
       { text: 'OK', onPress: () => router.replace('/shop') },
     ]);
   };
@@ -84,12 +168,12 @@ export default function CheckoutScreen() {
   if (cart.length === 0) {
     return (
       <>
-        <Stack.Screen options={{ title: 'Košík', headerShown: true }} />
+        <Stack.Screen options={{ title: tx.cart, headerShown: true }} />
         <SafeAreaView style={[styles.empty, { backgroundColor: colors.background }]}>
           <Ionicons name="cart-outline" size={64} color={colors.textMuted} />
-          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Košík je prázdný</Text>
+          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{tx.cartEmpty}</Text>
           <TouchableOpacity onPress={() => router.replace('/shop')} style={[styles.emptyBtn, { backgroundColor: Colors.brand.accentGreen }]}>
-            <Text style={{ color: '#fff', fontWeight: '600' }}>Prozkoumat obchod</Text>
+            <Text style={{ color: '#fff', fontWeight: '600' }}>{tx.browseShop}</Text>
           </TouchableOpacity>
         </SafeAreaView>
       </>
@@ -98,7 +182,7 @@ export default function CheckoutScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Košík', headerShown: true }} />
+      <Stack.Screen options={{ title: tx.cart, headerShown: true }} />
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.content}>
           {cart.map((item) => (
@@ -122,29 +206,29 @@ export default function CheckoutScreen() {
             </View>
           ))}
 
-          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Doručovací adresa</Text>
+          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>{tx.addressLabel}</Text>
           <TextInput
             value={address}
             onChangeText={setAddress}
-            placeholder="Ulice, město, PSČ"
+            placeholder={tx.addressPlaceholder}
             placeholderTextColor={colors.textMuted}
             multiline
             style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
           />
 
-          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Platební metoda</Text>
+          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>{tx.paymentMethod}</Text>
           <PaymentOption
             icon="card"
-            label="Karta (GP webpay)"
-            sub="Online platba kartou"
+            label={tx.card}
+            sub={tx.cardSub}
             selected={method === 'card'}
             onPress={() => setMethod('card')}
             colors={colors}
           />
           <PaymentOption
             icon="wallet"
-            label={`Peněženka · ${format(balance, { decimals: 2 })}`}
-            sub={`Sleva 5% · konečně ${format(finalTotal, { decimals: 0 })}`}
+            label={`${tx.wallet} · ${format(balance, { decimals: 2 })}`}
+            sub={tx.walletSub(format(finalTotal, { decimals: 0 }))}
             selected={method === 'wallet'}
             onPress={() => setMethod('wallet')}
             colors={colors}
@@ -152,11 +236,11 @@ export default function CheckoutScreen() {
           />
 
           <View style={[styles.summary, { backgroundColor: colors.surface, borderColor: colors.borderLight }]}>
-            <Row label="Mezisoučet" value={format(total, { decimals: 0 })} colors={colors} />
+            <Row label={tx.subtotal} value={format(total, { decimals: 0 })} colors={colors} />
             {walletDiscount > 0 && (
-              <Row label="Sleva (5%)" value={`-${format(walletDiscount, { decimals: 0 })}`} colors={colors} highlight />
+              <Row label={tx.discount} value={`-${format(walletDiscount, { decimals: 0 })}`} colors={colors} highlight />
             )}
-            <Row label="Celkem" value={format(finalTotal, { decimals: 0 })} colors={colors} bold />
+            <Row label={tx.total} value={format(finalTotal, { decimals: 0 })} colors={colors} bold />
           </View>
 
           <TouchableOpacity
@@ -170,7 +254,7 @@ export default function CheckoutScreen() {
             {submitting ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={styles.checkoutText}>Dokončit objednávku · {format(finalTotal, { decimals: 0 })}</Text>
+              <Text style={styles.checkoutText}>{tx.checkout} · {format(finalTotal, { decimals: 0 })}</Text>
             )}
           </TouchableOpacity>
         </ScrollView>

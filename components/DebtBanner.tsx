@@ -12,6 +12,36 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useCredit } from '../context/CreditContext';
+import { useLanguage } from '../context/LanguageContext';
+import type { Language } from '../constants/translations';
+
+const TEXTS: Record<Language, { title: string; body: string; topUp: string }> = {
+  cz: {
+    title: 'Nedoplatek',
+    body: 'Předchozí nabíjení stálo víc, než bylo na kreditu. Nedoplatek se strhne automaticky při příštím dobití. Do té doby nelze zahájit další nabíjení.',
+    topUp: 'Dobít kredit',
+  },
+  en: {
+    title: 'Outstanding balance',
+    body: 'Your previous charging session cost more than your credit covered. The outstanding amount will be deducted automatically from your next top-up. Until then, no new charging session can be started.',
+    topUp: 'Top up credit',
+  },
+  de: {
+    title: 'Offener Betrag',
+    body: 'Ihr vorheriger Ladevorgang hat mehr gekostet, als Guthaben vorhanden war. Der offene Betrag wird bei der nächsten Aufladung automatisch abgezogen. Bis dahin kann kein neuer Ladevorgang gestartet werden.',
+    topUp: 'Guthaben aufladen',
+  },
+  pl: {
+    title: 'Zaległość',
+    body: 'Poprzednie ładowanie kosztowało więcej, niż wynosiło saldo. Zaległa kwota zostanie automatycznie potrącona przy następnym doładowaniu. Do tego czasu nie można rozpocząć kolejnego ładowania.',
+    topUp: 'Doładuj saldo',
+  },
+  hr: {
+    title: 'Nepodmireni iznos',
+    body: 'Prethodno punjenje koštalo je više od stanja Vašeg kredita. Nepodmireni iznos automatski će se odbiti pri sljedećoj nadoplati. Do tada nije moguće započeti novo punjenje.',
+    topUp: 'Nadoplatite kredit',
+  },
+};
 
 export function debtAmountLabel(debtCzk: number): string {
   return `${debtCzk.toFixed(2).replace('.', ',')} Kč`;
@@ -19,20 +49,19 @@ export function debtAmountLabel(debtCzk: number): string {
 
 export default function DebtBanner({ showTopUpButton = true }: { showTopUpButton?: boolean }) {
   const { debt } = useCredit();
+  const { language } = useLanguage();
+  const tx = TEXTS[language];
   if (!(debt > 0)) return null;
 
   return (
     <View style={styles.box} accessibilityRole="alert">
       <Ionicons name="alert-circle" size={22} color="#B91C1C" style={{ marginTop: 1 }} />
       <View style={{ flex: 1 }}>
-        <Text style={styles.title}>Nedoplatek {debtAmountLabel(debt)}</Text>
-        <Text style={styles.text}>
-          Předchozí nabíjení stálo víc, než bylo na kreditu. Nedoplatek se strhne automaticky při
-          příštím dobití. Do té doby nelze zahájit další nabíjení.
-        </Text>
+        <Text style={styles.title}>{tx.title} {debtAmountLabel(debt)}</Text>
+        <Text style={styles.text}>{tx.body}</Text>
         {showTopUpButton && (
           <TouchableOpacity style={styles.button} onPress={() => router.push('/top-up')}>
-            <Text style={styles.buttonText}>Dobít kredit</Text>
+            <Text style={styles.buttonText}>{tx.topUp}</Text>
           </TouchableOpacity>
         )}
       </View>

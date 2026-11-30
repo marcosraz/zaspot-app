@@ -35,17 +35,174 @@ import {
 import { pickEvseForStart, describeEvse, remoteStartErrorMessage } from '../../lib/empRoaming';
 import { fetchEmpSessions, EmpReceipt } from '../../lib/v2Features';
 import { formatDbDate } from '../../lib/dates';
+import { useLanguage } from '../../context/LanguageContext';
+import { getLocale, Language } from '../../constants/translations';
 
 const SESSION_POLL_MS = 10_000;
 
-const STATUS_LABEL: Record<string, string> = {
-  pending: 'Čeká na potvrzení…',
-  authorizing: 'Autorizace u operátora…',
-  active: 'Nabíjení probíhá',
+interface EmpTexts {
+  sessionStatus: Record<string, string>;
+  receiptStatus: Record<EmpReceipt['status'], string>;
+  loadFailed: string;
+  pickConnector: string;
+  debt: (amount: string) => string;
+  insufficient: (min: number, bal: string | null) => string;
+  alreadyActive: string;
+  stopCharging: string;
+  loaded: (n: number) => string;
+  myRoaming: string;
+  tapToCharge: string;
+  power: string;
+  priceInclRoaming: string;
+  perCdr: string;
+  connectorPick: string;
+  note: string;
+  startCharging: string;
+  cancel: string;
+}
+
+const TEXTS: Record<Language, EmpTexts> = {
+  cz: {
+    sessionStatus: { pending: 'Čeká na potvrzení…', authorizing: 'Autorizace u operátora…', active: 'Nabíjení probíhá' },
+    receiptStatus: {
+      billed: 'Zaúčtováno',
+      pending: 'Čeká na vyúčtování',
+      no_price: 'Čeká na cenu operátora',
+      insufficient_credit: 'Čeká na dobití kreditu',
+      active: 'Probíhá',
+      failed: 'Nezdařilo se',
+    },
+    loadFailed: 'Nepodařilo se načíst EMP stanice',
+    pickConnector: 'Vyberte konektor, do kterého je zapojené vaše auto.',
+    debt: (a) => `Z předchozího nabíjení zbývá doplatit ${a} Kč. Dobijte kredit — nedoplatek se strhne automaticky a nabíjení bude znovu možné.`,
+    insufficient: (min, bal) => `Nedostatečný kredit. Pro roaming na této stanici je potřeba alespoň ${min} Kč` + (bal != null ? ` (máte ${bal} Kč).` : '.'),
+    alreadyActive: 'Už máte aktivní roamingové nabíjení.',
+    stopCharging: 'Ukončit nabíjení',
+    loaded: (n) => `Načteno ${n} stanic z evropské Hubject sítě. Plaťte s vaším ZAspot kreditem.`,
+    myRoaming: 'Moje roamingová nabíjení',
+    tapToCharge: 'Klepněte pro nabíjení',
+    power: 'Výkon',
+    priceInclRoaming: 'Cena vč. roamingu',
+    perCdr: 'dle CDR',
+    connectorPick: 'Konektor (kam je zapojené auto)',
+    note: 'Částka se odečte z vašeho ZAspot kreditu po ukončení nabíjení. Zobrazená cena už obsahuje roamingovou přirážku. Minimální kredit: 200 Kč (AC), 500–800 Kč (DC).',
+    startCharging: 'Zahájit nabíjení',
+    cancel: 'Zrušit',
+  },
+  en: {
+    sessionStatus: { pending: 'Waiting for confirmation…', authorizing: 'Authorizing with the operator…', active: 'Charging in progress' },
+    receiptStatus: {
+      billed: 'Billed',
+      pending: 'Awaiting billing',
+      no_price: 'Awaiting operator price',
+      insufficient_credit: 'Awaiting credit top-up',
+      active: 'In progress',
+      failed: 'Failed',
+    },
+    loadFailed: 'Could not load EMP stations',
+    pickConnector: 'Select the connector your car is plugged into.',
+    debt: (a) => `${a} CZK is still outstanding from a previous charge. Top up your credit — the outstanding amount is deducted automatically and charging becomes available again.`,
+    insufficient: (min, bal) => `Insufficient credit. Roaming at this station requires at least ${min} CZK` + (bal != null ? ` (you have ${bal} CZK).` : '.'),
+    alreadyActive: 'You already have an active roaming charge.',
+    stopCharging: 'Stop charging',
+    loaded: (n) => `Loaded ${n} stations from the European Hubject network. Pay with your ZAspot credit.`,
+    myRoaming: 'My roaming charges',
+    tapToCharge: 'Tap to charge',
+    power: 'Power',
+    priceInclRoaming: 'Price incl. roaming',
+    perCdr: 'per CDR',
+    connectorPick: 'Connector (where your car is plugged in)',
+    note: 'The amount is deducted from your ZAspot credit after charging ends. The displayed price already includes the roaming surcharge. Minimum credit: 200 CZK (AC), 500–800 CZK (DC).',
+    startCharging: 'Start charging',
+    cancel: 'Cancel',
+  },
+  de: {
+    sessionStatus: { pending: 'Warte auf Bestätigung…', authorizing: 'Autorisierung beim Betreiber…', active: 'Ladevorgang läuft' },
+    receiptStatus: {
+      billed: 'Abgerechnet',
+      pending: 'Abrechnung ausstehend',
+      no_price: 'Preis des Betreibers ausstehend',
+      insufficient_credit: 'Guthabenaufladung ausstehend',
+      active: 'Läuft',
+      failed: 'Fehlgeschlagen',
+    },
+    loadFailed: 'EMP-Ladestationen konnten nicht geladen werden',
+    pickConnector: 'Wählen Sie den Anschluss, an dem Ihr Auto angeschlossen ist.',
+    debt: (a) => `Aus einem früheren Ladevorgang sind noch ${a} Kč offen. Laden Sie Guthaben auf — der Fehlbetrag wird automatisch abgezogen und Laden ist wieder möglich.`,
+    insufficient: (min, bal) => `Unzureichendes Guthaben. Für Roaming an dieser Ladestation sind mindestens ${min} Kč erforderlich` + (bal != null ? ` (Sie haben ${bal} Kč).` : '.'),
+    alreadyActive: 'Sie haben bereits einen aktiven Roaming-Ladevorgang.',
+    stopCharging: 'Laden beenden',
+    loaded: (n) => `${n} Ladestationen aus dem europäischen Hubject-Netz geladen. Bezahlen Sie mit Ihrem ZAspot-Guthaben.`,
+    myRoaming: 'Meine Roaming-Ladevorgänge',
+    tapToCharge: 'Zum Laden tippen',
+    power: 'Leistung',
+    priceInclRoaming: 'Preis inkl. Roaming',
+    perCdr: 'laut CDR',
+    connectorPick: 'Anschluss (an dem das Auto angeschlossen ist)',
+    note: 'Der Betrag wird nach Ende des Ladevorgangs von Ihrem ZAspot-Guthaben abgezogen. Der angezeigte Preis enthält bereits den Roaming-Aufschlag. Mindestguthaben: 200 Kč (AC), 500–800 Kč (DC).',
+    startCharging: 'Laden starten',
+    cancel: 'Abbrechen',
+  },
+  pl: {
+    sessionStatus: { pending: 'Oczekiwanie na potwierdzenie…', authorizing: 'Autoryzacja u operatora…', active: 'Trwa ładowanie' },
+    receiptStatus: {
+      billed: 'Rozliczono',
+      pending: 'Oczekuje na rozliczenie',
+      no_price: 'Oczekuje na cenę operatora',
+      insufficient_credit: 'Oczekuje na doładowanie środków',
+      active: 'W toku',
+      failed: 'Nie powiodło się',
+    },
+    loadFailed: 'Nie udało się wczytać stacji EMP',
+    pickConnector: 'Wybierz złącze, do którego podłączony jest Twój samochód.',
+    debt: (a) => `Z poprzedniego ładowania pozostało do zapłaty ${a} Kč. Doładuj środki — zaległość zostanie potrącona automatycznie i ładowanie znów będzie możliwe.`,
+    insufficient: (min, bal) => `Niewystarczające środki. Roaming na tej stacji wymaga co najmniej ${min} Kč` + (bal != null ? ` (masz ${bal} Kč).` : '.'),
+    alreadyActive: 'Masz już aktywne ładowanie w roamingu.',
+    stopCharging: 'Zakończ ładowanie',
+    loaded: (n) => `Wczytano ${n} stacji z europejskiej sieci Hubject. Płać środkami ZAspot.`,
+    myRoaming: 'Moje ładowania w roamingu',
+    tapToCharge: 'Dotknij, aby ładować',
+    power: 'Moc',
+    priceInclRoaming: 'Cena z roamingiem',
+    perCdr: 'wg CDR',
+    connectorPick: 'Złącze (do którego podłączony jest samochód)',
+    note: 'Kwota zostanie pobrana z Twoich środków ZAspot po zakończeniu ładowania. Wyświetlana cena zawiera już dopłatę roamingową. Minimalne środki: 200 Kč (AC), 500–800 Kč (DC).',
+    startCharging: 'Rozpocznij ładowanie',
+    cancel: 'Anuluj',
+  },
+  hr: {
+    sessionStatus: { pending: 'Čeka se potvrda…', authorizing: 'Autorizacija kod operatera…', active: 'Punjenje je u tijeku' },
+    receiptStatus: {
+      billed: 'Obračunato',
+      pending: 'Čeka obračun',
+      no_price: 'Čeka cijenu operatera',
+      insufficient_credit: 'Čeka nadoplatu kredita',
+      active: 'U tijeku',
+      failed: 'Nije uspjelo',
+    },
+    loadFailed: 'EMP punionice nije bilo moguće učitati',
+    pickConnector: 'Odaberite konektor na koji je priključen Vaš automobil.',
+    debt: (a) => `Od prethodnog punjenja preostaje za platiti ${a} Kč. Nadoplatite kredit — dugovanje će se automatski naplatiti i punjenje će ponovno biti moguće.`,
+    insufficient: (min, bal) => `Nedovoljno kredita. Za roaming na ovoj punionici potrebno je najmanje ${min} Kč` + (bal != null ? ` (imate ${bal} Kč).` : '.'),
+    alreadyActive: 'Već imate aktivno roaming punjenje.',
+    stopCharging: 'Završi punjenje',
+    loaded: (n) => `Učitano ${n} punionica iz europske mreže Hubject. Plaćajte svojim ZAspot kreditom.`,
+    myRoaming: 'Moja roaming punjenja',
+    tapToCharge: 'Dodirnite za punjenje',
+    power: 'Snaga',
+    priceInclRoaming: 'Cijena uklj. roaming',
+    perCdr: 'prema CDR-u',
+    connectorPick: 'Konektor (na koji je priključen automobil)',
+    note: 'Iznos se oduzima od Vašeg ZAspot kredita nakon završetka punjenja. Prikazana cijena već uključuje roaming naknadu. Minimalni kredit: 200 Kč (AC), 500–800 Kč (DC).',
+    startCharging: 'Pokreni punjenje',
+    cancel: 'Odustani',
+  },
 };
 
 export default function EmpStationsScreen() {
   const { colors } = useTheme();
+  const { language } = useLanguage();
+  const tx = TEXTS[language];
   const [stations, setStations] = useState<EmpStation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -115,7 +272,7 @@ export default function EmpStationsScreen() {
       if (res.ok && res.data?.success) {
         setStations(res.data.stations);
       } else {
-        setError('Nepodařilo se načíst EMP stanice');
+        setError(tx.loadFailed);
       }
       setLoading(false);
     })();
@@ -130,7 +287,7 @@ export default function EmpStationsScreen() {
     const userPicked = evses.length > 1 ? selectedEvseId : null;
     if (evses.length > 1 && !userPicked) {
       setStarting(false);
-      setStartError('Vyberte konektor, do kterého je zapojené vaše auto.');
+      setStartError(tx.pickConnector);
       return;
     }
     const evseId = userPicked ?? pickEvseForStart(selected)?.evse_id ?? selected.evse_id;
@@ -140,22 +297,17 @@ export default function EmpStationsScreen() {
       setSelected(null);
       await refreshSession();
     } else if (res.status === 402 && res.data?.reason === 'outstanding_debt') {
-      setStartError(
-        `Z předchozího nabíjení zbývá doplatit ${(res.data.debt_czk ?? 0).toFixed(2).replace('.', ',')} Kč. ` +
-          'Dobijte kredit — nedoplatek se strhne automaticky a nabíjení bude znovu možné.'
-      );
+      const debt = (res.data.debt_czk ?? 0).toFixed(2);
+      setStartError(tx.debt(language === 'en' ? debt : debt.replace('.', ',')));
     } else if (res.status === 402) {
       const min = res.data?.min_balance_czk ?? 200;
       const bal = res.data?.balance_czk;
-      setStartError(
-        `Nedostatečný kredit. Pro roaming na této stanici je potřeba alespoň ${min} Kč` +
-          (bal != null ? ` (máte ${bal.toFixed(0)} Kč).` : '.')
-      );
+      setStartError(tx.insufficient(min, bal != null ? bal.toFixed(0) : null));
     } else if (res.status === 409) {
-      setStartError('Už máte aktivní roamingové nabíjení.');
+      setStartError(tx.alreadyActive);
       refreshSession();
     } else {
-      setStartError(remoteStartErrorMessage(res.data));
+      setStartError(remoteStartErrorMessage(res.data, language));
     }
   };
 
@@ -171,14 +323,7 @@ export default function EmpStationsScreen() {
     }
   };
 
-  const RECEIPT_STATUS: Record<EmpReceipt['status'], string> = {
-    billed: 'Zaúčtováno',
-    pending: 'Čeká na vyúčtování',
-    no_price: 'Čeká na cenu operátora',
-    insufficient_credit: 'Čeká na dobití kreditu',
-    active: 'Probíhá',
-    failed: 'Nezdařilo se',
-  };
+  const RECEIPT_STATUS = tx.receiptStatus;
 
   if (loading) return <ActivityIndicator style={{ flex: 1 }} color={Colors.brand.accentGreen} />;
 
@@ -202,7 +347,7 @@ export default function EmpStationsScreen() {
                     {session.station_name || session.evse_id}
                   </Text>
                   <Text style={styles.sessionStatus}>
-                    {STATUS_LABEL[session.session_status] || session.session_status}
+                    {tx.sessionStatus[session.session_status] || session.session_status}
                   </Text>
                 </View>
               </View>
@@ -217,7 +362,7 @@ export default function EmpStationsScreen() {
                 ) : (
                   <>
                     <Ionicons name="stop-circle" size={18} color="#DC2626" />
-                    <Text style={styles.stopButtonText}>Ukončit nabíjení</Text>
+                    <Text style={styles.stopButtonText}>{tx.stopCharging}</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -227,8 +372,7 @@ export default function EmpStationsScreen() {
           <View style={[styles.infoCard, { backgroundColor: Colors.brand.accentGreen + '15', borderColor: Colors.brand.accentGreen }]}>
             <Ionicons name="globe" size={20} color={Colors.brand.accentGreen} />
             <Text style={[styles.infoText, { color: colors.text }]}>
-              Načteno {stations.length} stanic z evropské Hubject sítě.
-              Plaťte s vaším ZAspot kreditem.
+              {tx.loaded(stations.length)}
             </Text>
           </View>
 
@@ -236,7 +380,7 @@ export default function EmpStationsScreen() {
 
           {history.length > 0 && (
             <View style={{ marginBottom: 6 }}>
-              <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>Moje roamingová nabíjení</Text>
+              <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{tx.myRoaming}</Text>
               {history.slice(0, 5).map((h) => (
                 <TouchableOpacity
                   key={h.id}
@@ -250,7 +394,7 @@ export default function EmpStationsScreen() {
                       {h.stationName || h.evseId}
                     </Text>
                     <Text style={[styles.historySub, { color: colors.textMuted }]} numberOfLines={1}>
-                      {h.endedAt ? formatDbDate(h.endedAt, 'cs-CZ', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' : ''}
+                      {h.endedAt ? formatDbDate(h.endedAt, getLocale(language), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' : ''}
                       {h.energyKwh != null ? `${h.energyKwh.toFixed(2)} kWh · ` : ''}
                       {RECEIPT_STATUS[h.status]}
                     </Text>
@@ -311,7 +455,7 @@ export default function EmpStationsScreen() {
                   <View style={styles.startHint}>
                     <Ionicons name="play-circle" size={16} color={Colors.brand.accentGreen} />
                     <Text style={[styles.startHintText, { color: Colors.brand.accentGreen }]}>
-                      Klepněte pro nabíjení
+                      {tx.tapToCharge}
                     </Text>
                   </View>
                 )}
@@ -340,17 +484,17 @@ export default function EmpStationsScreen() {
 
               <View style={[styles.modalPriceRow, { borderColor: colors.borderLight }]}>
                 <View style={styles.modalPriceItem}>
-                  <Text style={[styles.modalPriceLabel, { color: colors.textMuted }]}>Výkon</Text>
+                  <Text style={[styles.modalPriceLabel, { color: colors.textMuted }]}>{tx.power}</Text>
                   <Text style={[styles.modalPriceValue, { color: colors.text }]}>
                     {selected?.max_power_kw ?? '–'} kW
                   </Text>
                 </View>
                 <View style={styles.modalPriceItem}>
-                  <Text style={[styles.modalPriceLabel, { color: colors.textMuted }]}>Cena vč. roamingu</Text>
+                  <Text style={[styles.modalPriceLabel, { color: colors.textMuted }]}>{tx.priceInclRoaming}</Text>
                   <Text style={[styles.modalPriceValue, { color: Colors.brand.accentGreen }]}>
                     {selected?.price_czk_kwh != null
                       ? `${selected.price_czk_kwh.toFixed(2)} Kč/kWh${selected.price_min_czk ? ` + ${selected.price_min_czk.toFixed(2)} Kč/min` : ''}`
-                      : selected?.price_per_kwh != null ? `${selected.price_per_kwh.toFixed(2)} ${selected.currency ?? ''}/kWh` : 'dle CDR'}
+                      : selected?.price_per_kwh != null ? `${selected.price_per_kwh.toFixed(2)} ${selected.currency ?? ''}/kWh` : tx.perCdr}
                   </Text>
                 </View>
               </View>
@@ -358,7 +502,7 @@ export default function EmpStationsScreen() {
               {(selected?.evses?.length ?? 0) > 1 && (
                 <View style={styles.connectorBlock}>
                   <Text style={[styles.modalPriceLabel, { color: colors.textMuted }]}>
-                    Konektor (kam je zapojené auto)
+                    {tx.connectorPick}
                   </Text>
                   <View style={styles.connectorRow}>
                     {selected!.evses.map((e) => {
@@ -377,7 +521,7 @@ export default function EmpStationsScreen() {
                           <Text style={{ color: active ? Colors.brand.accentGreen : colors.text, fontWeight: '700', fontSize: 13 }}>
                             #{idx}
                           </Text>
-                          <Text style={{ color: colors.textMuted, fontSize: 11 }}>{describeEvse(e)}</Text>
+                          <Text style={{ color: colors.textMuted, fontSize: 11 }}>{describeEvse(e, language)}</Text>
                         </TouchableOpacity>
                       );
                     })}
@@ -386,8 +530,7 @@ export default function EmpStationsScreen() {
               )}
 
               <Text style={[styles.modalNote, { color: colors.textMuted }]}>
-                Částka se odečte z vašeho ZAspot kreditu po ukončení nabíjení.
-                Zobrazená cena už obsahuje roamingovou přirážku. Minimální kredit: 200 Kč (AC), 500–800 Kč (DC).
+                {tx.note}
               </Text>
 
               {startError && (
@@ -408,7 +551,7 @@ export default function EmpStationsScreen() {
                 ) : (
                   <>
                     <Ionicons name="flash" size={18} color="#fff" />
-                    <Text style={styles.primaryButtonText}>Zahájit nabíjení</Text>
+                    <Text style={styles.primaryButtonText}>{tx.startCharging}</Text>
                   </>
                 )}
               </PressableScale>
@@ -418,7 +561,7 @@ export default function EmpStationsScreen() {
                 onPress={() => { setSelected(null); setSelectedEvseId(null); }}
                 disabled={starting}
               >
-                <Text style={[styles.cancelButtonText, { color: colors.textMuted }]}>Zrušit</Text>
+                <Text style={[styles.cancelButtonText, { color: colors.textMuted }]}>{tx.cancel}</Text>
               </TouchableOpacity>
             </View>
           </View>

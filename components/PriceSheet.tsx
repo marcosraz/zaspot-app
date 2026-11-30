@@ -71,6 +71,16 @@ const LABELS: Record<Language, Labels> = {
     fixedCheaper: 'ZAfix jest teraz korzystniejszy',
     disclaimer: 'Cena podlega zasadom właściciela stacji i jest pokazana w mapie stacji.',
   },
+  hr: {
+    heading: 'Modelna cijena',
+    spotCaption: 'Spot cijena (OTE)',
+    fixedCaption: 'Fiksna cijena',
+    fixedBadge: 'FIKSNA',
+    inclVat: 'uklj. PDV 21 %',
+    spotCheaper: 'Spot je trenutno jeftiniji od ZAfixa',
+    fixedCheaper: 'ZAfix je trenutno povoljniji od spota',
+    disclaimer: 'Cijena podliježe pravilima vlasnika punionice i prikazana je na karti punionica.',
+  },
 };
 
 interface PriceColumnProps {

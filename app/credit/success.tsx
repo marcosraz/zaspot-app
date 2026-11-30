@@ -14,10 +14,22 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../../context/ThemeContext';
 import { useCredit } from '../../context/CreditContext';
+import { useLanguage } from '../../context/LanguageContext';
+import type { Language } from '../../constants/translations';
+
+const TEXTS: Record<Language, { cardSaved: string; paymentOk: string; cardSavedDesc: string; creditAdded: string; done: string }> = {
+  cz: { cardSaved: 'Karta uložena', paymentOk: 'Platba úspěšná', cardSavedDesc: 'Vaše platební karta byla úspěšně uložena.', creditAdded: 'Váš kredit byl úspěšně dobit.', done: 'Hotovo' },
+  en: { cardSaved: 'Card saved', paymentOk: 'Payment successful', cardSavedDesc: 'Your payment card has been saved successfully.', creditAdded: 'Your credit has been topped up successfully.', done: 'Done' },
+  de: { cardSaved: 'Karte gespeichert', paymentOk: 'Zahlung erfolgreich', cardSavedDesc: 'Ihre Zahlungskarte wurde erfolgreich gespeichert.', creditAdded: 'Ihr Guthaben wurde erfolgreich aufgeladen.', done: 'Fertig' },
+  pl: { cardSaved: 'Karta zapisana', paymentOk: 'Płatność udana', cardSavedDesc: 'Twoja karta płatnicza została pomyślnie zapisana.', creditAdded: 'Twoje środki zostały pomyślnie doładowane.', done: 'Gotowe' },
+  hr: { cardSaved: 'Kartica je spremljena', paymentOk: 'Plaćanje je uspjelo', cardSavedDesc: 'Vaša platna kartica uspješno je spremljena.', creditAdded: 'Vaš kredit uspješno je nadoplaćen.', done: 'Gotovo' },
+};
 
 export default function CreditSuccessScreen() {
   const { colors } = useTheme();
   const { refreshBalance } = useCredit();
+  const { language } = useLanguage();
+  const tx = TEXTS[language];
   const { amount, card_registered } = useLocalSearchParams<{
     order?: string;
     amount?: string;
@@ -45,12 +57,12 @@ export default function CreditSuccessScreen() {
         </View>
 
         <Text style={[styles.title, { color: colors.text }]}>
-          {isCard ? 'Karta uložena' : 'Platba úspěšná'}
+          {isCard ? tx.cardSaved : tx.paymentOk}
         </Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
           {isCard
-            ? 'Vaše platební karta byla úspěšně uložena.'
-            : 'Váš kredit byl úspěšně dobit.'}
+            ? tx.cardSavedDesc
+            : tx.creditAdded}
         </Text>
 
         {amountNum != null && !isCard && (
@@ -64,7 +76,7 @@ export default function CreditSuccessScreen() {
           onPress={() => router.replace('/(tabs)')}
           accessibilityRole="button"
         >
-          <Text style={styles.buttonText}>Hotovo</Text>
+          <Text style={styles.buttonText}>{tx.done}</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>

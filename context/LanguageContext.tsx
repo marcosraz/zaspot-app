@@ -1,7 +1,7 @@
 /**
  * Language Context - Manages app localization
  * Persists preference in AsyncStorage
- * Supports: Czech (cz), English (en), German (de), Polish (pl)
+ * Supports: Czech (cz), English (en), German (de), Polish (pl), Croatian (hr)
  */
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
@@ -26,6 +26,7 @@ const availableLanguages: { code: Language; name: string; nativeName: string }[]
   { code: 'en', name: 'English', nativeName: 'English' },
   { code: 'de', name: 'German', nativeName: 'Deutsch' },
   { code: 'pl', name: 'Polish', nativeName: 'Polski' },
+  { code: 'hr', name: 'Croatian', nativeName: 'Hrvatski' },
 ];
 
 // Get device language and map to supported language
@@ -54,6 +55,7 @@ const getDeviceLanguage = (): Language => {
     'en': 'en',
     'de': 'de',
     'pl': 'pl',
+    'hr': 'hr',
   };
 
   return languageMap[langCode] || defaultLanguage;

@@ -13,6 +13,16 @@ import {
   Image,
 } from 'react-native';
 import { Colors } from '../constants/colors';
+import { useLanguage } from '../context/LanguageContext';
+import type { Language } from '../constants/translations';
+
+const TAGLINE: Record<Language, string> = {
+  cz: 'Nabíjej chytře',
+  en: 'Charge smart',
+  de: 'Clever laden',
+  pl: 'Ładuj mądrze',
+  hr: 'Punite pametno',
+};
 
 const { width, height } = Dimensions.get('window');
 
@@ -21,6 +31,7 @@ interface AnimatedSplashProps {
 }
 
 export default function AnimatedSplash({ onAnimationComplete }: AnimatedSplashProps) {
+  const { language } = useLanguage();
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.3)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -112,7 +123,7 @@ export default function AnimatedSplash({ onAnimationComplete }: AnimatedSplashPr
         ]}
       >
         <Text style={styles.title}>ZAspot</Text>
-        <Text style={styles.subtitle}>Nabíjej chytře</Text>
+        <Text style={styles.subtitle}>{TAGLINE[language]}</Text>
       </Animated.View>
 
       {/* Loading indicator */}

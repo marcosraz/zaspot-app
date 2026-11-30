@@ -12,14 +12,26 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../../context/ThemeContext';
+import { useLanguage } from '../../context/LanguageContext';
+import type { Language } from '../../constants/translations';
+
+const TEXTS: Record<Language, { notCompleted: string; title: string; retry: string; backHome: string }> = {
+  cz: { notCompleted: 'Platba nebyla dokončena.', title: 'Platba se nezdařila', retry: 'Zkusit znovu', backHome: 'Zpět na úvod' },
+  en: { notCompleted: 'The payment was not completed.', title: 'Payment failed', retry: 'Try again', backHome: 'Back to home' },
+  de: { notCompleted: 'Die Zahlung wurde nicht abgeschlossen.', title: 'Zahlung fehlgeschlagen', retry: 'Erneut versuchen', backHome: 'Zur Startseite' },
+  pl: { notCompleted: 'Płatność nie została ukończona.', title: 'Płatność nie powiodła się', retry: 'Spróbuj ponownie', backHome: 'Powrót do strony głównej' },
+  hr: { notCompleted: 'Plaćanje nije dovršeno.', title: 'Plaćanje nije uspjelo', retry: 'Pokušaj ponovno', backHome: 'Natrag na početnu' },
+};
 
 export default function CreditFailureScreen() {
   const { colors } = useTheme();
+  const { language } = useLanguage();
+  const tx = TEXTS[language];
   const { error } = useLocalSearchParams<{ order?: string; error?: string }>();
 
   // expo-router already URL-decodes params — decoding again throws URIError on
   // messages containing a literal '%'. Use the value as-is.
-  const reason = error || 'Platba nebyla dokončena.';
+  const reason = error || tx.notCompleted;
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -29,7 +41,7 @@ export default function CreditFailureScreen() {
           <Ionicons name="close-circle" size={56} color={colors.error} />
         </View>
 
-        <Text style={[styles.title, { color: colors.text }]}>Platba se nezdařila</Text>
+        <Text style={[styles.title, { color: colors.text }]}>{tx.title}</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{reason}</Text>
 
         <TouchableOpacity
@@ -37,11 +49,11 @@ export default function CreditFailureScreen() {
           onPress={() => router.replace('/top-up')}
           accessibilityRole="button"
         >
-          <Text style={styles.buttonText}>Zkusit znovu</Text>
+          <Text style={styles.buttonText}>{tx.retry}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.secondary} onPress={() => router.replace('/(tabs)')}>
           <Text style={[styles.secondaryText, { color: colors.textSecondary }]}>
-            Zpět na úvod
+            {tx.backHome}
           </Text>
         </TouchableOpacity>
       </View>
