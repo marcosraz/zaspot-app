@@ -214,6 +214,8 @@ export default function ReceiptScreen() {
     try {
       const res = await apiFetch('/receipt/send-email', {
         method: 'POST',
+        // The server only sends a receipt to someone it can identify as its owner.
+        requireAuth: true,
         body: JSON.stringify({
           transactionId: receipt.id,
           email: user.email,
