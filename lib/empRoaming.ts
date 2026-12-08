@@ -32,7 +32,7 @@ const TEXTS: Record<Language, {
     stationUnreachable: 'Operátor se se stanicí nedokázal spojit. Zkuste to za chvíli znovu nebo vyberte jinou stanici.',
     stationUnknown: 'Tuto stanici teď nelze přes roaming spustit. Vyberte prosím jinou stanici.',
     noAnswer: 'Operátor stanice neodpověděl. Pokud stanice přesto začne nabíjet, nabíjení se vyúčtuje jako obvykle. Jinak to prosím zkuste znovu.',
-    notStarted: 'Operátor start přijal, ale nabíjení nezačalo. Zapojte kabel do auta a spusťte nabíjení znovu.',
+    notStarted: 'Operátor start přijal, ale nabíjení nezačalo. Zkontrolujte, že je kabel zapojený v autě a že jste zvolili konektor, do kterého je auto připojené, a spusťte nabíjení znovu.',
     expired: 'Relace byla uzavřena, protože operátor žádné nabíjení nenahlásil.',
     chargerError: 'Stanice nahlásila chybu a nabíjení nespustila. Zkontrolujte kabel nebo vyberte jinou stanici.',
     serviceUnavailable: 'Roaming je dočasně nedostupný. Zkuste to prosím za chvíli znovu.',
@@ -52,7 +52,7 @@ const TEXTS: Record<Language, {
     stationUnreachable: 'The operator could not reach the station. Try again in a moment or choose another station.',
     stationUnknown: 'This station cannot be started through roaming at the moment. Please choose another station.',
     noAnswer: 'The station operator did not answer. If the station starts charging anyway, the charge is billed as usual. Otherwise please try again.',
-    notStarted: 'The operator accepted the start, but charging did not begin. Plug the cable into the car and start again.',
+    notStarted: 'The operator accepted the start, but charging did not begin. Check that the cable is plugged into the car and that you chose the connector your car is on, then start again.',
     expired: 'The session was closed because the operator never reported a charge.',
     chargerError: 'The station reported an error and did not start charging. Check the cable or choose another station.',
     serviceUnavailable: 'Roaming is temporarily unavailable. Please try again in a moment.',
@@ -72,7 +72,7 @@ const TEXTS: Record<Language, {
     stationUnreachable: 'Der Betreiber konnte die Ladestation nicht erreichen. Versuchen Sie es gleich noch einmal oder wählen Sie eine andere Ladestation.',
     stationUnknown: 'Diese Ladestation lässt sich derzeit nicht über Roaming starten. Bitte wählen Sie eine andere Ladestation.',
     noAnswer: 'Der Betreiber der Ladestation hat nicht geantwortet. Startet die Ladestation trotzdem, wird der Ladevorgang wie gewohnt abgerechnet. Andernfalls versuchen Sie es bitte erneut.',
-    notStarted: 'Der Betreiber hat den Start angenommen, aber der Ladevorgang hat nicht begonnen. Stecken Sie das Kabel ins Auto und starten Sie erneut.',
+    notStarted: 'Der Betreiber hat den Start angenommen, aber der Ladevorgang hat nicht begonnen. Prüfen Sie, ob das Kabel im Auto steckt und ob Sie den Anschluss gewählt haben, an dem Ihr Fahrzeug hängt, und starten Sie erneut.',
     expired: 'Die Sitzung wurde geschlossen, weil der Betreiber keinen Ladevorgang gemeldet hat.',
     chargerError: 'Die Ladestation hat einen Fehler gemeldet und den Ladevorgang nicht gestartet. Prüfen Sie das Kabel oder wählen Sie eine andere Ladestation.',
     serviceUnavailable: 'Roaming ist vorübergehend nicht verfügbar. Bitte versuchen Sie es gleich noch einmal.',
@@ -92,7 +92,7 @@ const TEXTS: Record<Language, {
     stationUnreachable: 'Operator nie mógł połączyć się ze stacją. Spróbuj ponownie za chwilę lub wybierz inną stację.',
     stationUnknown: 'Tej stacji nie można obecnie uruchomić przez roaming. Wybierz inną stację.',
     noAnswer: 'Operator stacji nie odpowiedział. Jeśli stacja mimo to rozpocznie ładowanie, zostanie ono rozliczone jak zwykle. W przeciwnym razie spróbuj ponownie.',
-    notStarted: 'Operator przyjął start, ale ładowanie się nie rozpoczęło. Podłącz kabel do samochodu i uruchom ładowanie ponownie.',
+    notStarted: 'Operator przyjął start, ale ładowanie się nie rozpoczęło. Sprawdź, czy kabel jest podłączony do samochodu i czy wybrano złącze, do którego podłączony jest pojazd, a następnie uruchom ładowanie ponownie.',
     expired: 'Sesja została zamknięta, ponieważ operator nie zgłosił ładowania.',
     chargerError: 'Stacja zgłosiła błąd i nie rozpoczęła ładowania. Sprawdź kabel lub wybierz inną stację.',
     serviceUnavailable: 'Roaming jest chwilowo niedostępny. Spróbuj ponownie za chwilę.',
@@ -112,7 +112,7 @@ const TEXTS: Record<Language, {
     stationUnreachable: 'Operater nije uspio uspostaviti vezu s punionicom. Pokušajte ponovno za trenutak ili odaberite drugu punionicu.',
     stationUnknown: 'Ovu punionicu trenutačno nije moguće pokrenuti putem roaminga. Odaberite drugu punionicu.',
     noAnswer: 'Operater punionice nije odgovorio. Ako punionica ipak počne puniti, punjenje će se obračunati kao i obično. U suprotnom pokušajte ponovno.',
-    notStarted: 'Operater je prihvatio pokretanje, ali punjenje nije započelo. Priključite kabel u automobil i pokrenite ponovno.',
+    notStarted: 'Operater je prihvatio pokretanje, ali punjenje nije započelo. Provjerite je li kabel priključen u automobil i jeste li odabrali priključak na koji je vozilo spojeno, pa pokrenite ponovno.',
     expired: 'Sesija je zatvorena jer operater nije prijavio punjenje.',
     chargerError: 'Punionica je prijavila pogrešku i nije pokrenula punjenje. Provjerite kabel ili odaberite drugu punionicu.',
     serviceUnavailable: 'Roaming je privremeno nedostupan. Pokušajte ponovno za trenutak.',
@@ -156,12 +156,28 @@ export function describeEvse(e: EmpEvse, language: Language): string {
   return [plug, power, status].filter(Boolean).join(' · ');
 }
 
+/**
+ * Which charge point a session runs on, e.g. "#E00000068 · CHAdeMO · 50 kW".
+ * The number is the last part of the EVSE id — what the start sheet shows and
+ * what most chargers carry on a sticker. Plug and power are added when known.
+ */
+export function describeChargePoint(
+  evseId: string,
+  evse?: Pick<EmpEvse, 'plugs' | 'power_kw' | 'power_type'> | null
+): string {
+  const number = `#${evseId.split('*').pop()}`;
+  if (!evse) return number;
+  const plug = evse.plugs[0] ? shortPlug(evse.plugs[0]) : (evse.power_type ?? '');
+  const power = evse.power_kw != null && evse.power_kw > 0 ? `${Math.round(evse.power_kw)} kW` : '';
+  return [number, plug, power].filter(Boolean).join(' · ');
+}
+
 function shortPlug(p: string): string {
   const s = p.toLowerCase();
   if (s.includes('ccs')) return 'CCS';
   if (s.includes('chademo')) return 'CHAdeMO';
-  if (s.includes('type 2')) return 'Type 2';
-  if (s.includes('type 1')) return 'Type 1';
+  if (s.includes('type 2') || s.includes('type2')) return 'Type 2';
+  if (s.includes('type 1') || s.includes('type1')) return 'Type 1';
   if (s.includes('schuko') || s.includes('type f')) return 'Schuko';
   return p;
 }

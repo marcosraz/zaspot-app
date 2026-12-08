@@ -40,7 +40,7 @@ import {
   fetchActiveEmpSession,
   EmpRoamingSession,
 } from '../../lib/v2Features';
-import { pickEvseForStart, describeEvse, remoteStartErrorMessage, sitePlugTypes } from '../../lib/empRoaming';
+import { pickEvseForStart, describeEvse, describeChargePoint, remoteStartErrorMessage, sitePlugTypes } from '../../lib/empRoaming';
 import { takeHandedOverEmpSite } from '../../lib/empHandoff';
 import { fetchEmpSessions, EmpReceipt } from '../../lib/v2Features';
 import { formatDbDate } from '../../lib/dates';
@@ -339,6 +339,24 @@ export default function EmpStationsScreen() {
   // The open sheet came from the map's "Charge" button (lib/empHandoff):
   // backing out of it leads back to the map, not into the list.
   const sheetFromMap = useRef(false);
+
+  /** "#E00000068 · CHAdeMO · 50 kW" for the banner. Plug and power come from
+   *  the loaded list (the customer is standing at that site); if the charge
+   *  point is not in it, the number alone still tells which one was started. */
+  const sessionPoint = (evseId: string) => {
+    for (const site of stations) {
+      const evse = site.evses.find((e) => e.evse_id === evseId);
+      if (evse) return describeChargePoint(evseId, evse);
+      if (site.evse_id === evseId) {
+        return describeChargePoint(evseId, {
+          plugs: site.connectors.map((c) => c.type),
+          power_kw: site.max_power_kw,
+          power_type: null,
+        });
+      }
+    }
+    return describeChargePoint(evseId);
+  };
 
   /** Open the start sheet for a site. The connector choice starts empty every
    *  time: it belongs to one site and must never reach the next one. */
@@ -667,6 +685,11 @@ export default function EmpStationsScreen() {
                   <Text style={styles.sessionTitle} numberOfLines={1}>
                     {session.station_name || session.evse_id}
                   </Text>
+                  {/* Which charge point was started — a wrong choice (CHAdeMO
+                      for CCS, the charger next door) shows at a glance. */}
+                  <Text style={styles.sessionPoint} numberOfLines={1}>
+                    {sessionPoint(session.evse_id)}
+                  </Text>
                   <Text style={styles.sessionStatus}>
                     {tx.sessionStatus[session.session_status] || session.session_status}
                   </Text>
@@ -966,6 +989,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   sessionTitle: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  sessionPoint: { color: '#fff', fontSize: 12, fontWeight: '600', marginTop: 2 },
   sessionStatus: { color: 'rgba(255,255,255,0.9)', fontSize: 12, marginTop: 2 },
   sessionHint: { color: 'rgba(255,255,255,0.92)', fontSize: 12, lineHeight: 17 },
   noticeCard: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, alignItems: 'flex-start' },
