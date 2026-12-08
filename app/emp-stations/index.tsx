@@ -789,11 +789,12 @@ export default function EmpStationsScreen() {
           )}
 
           {stations.map((s, idx) => {
-            // Whether a site is "free" is the operator's report about one of
-            // its charge points and can be days old — and the connector with
-            // the customer's own car on it reports "occupied". So the report
-            // never bars the start (the map does not either); only a session
-            // of our own does.
+            // Whether a site is "free" is the operator's report about ONE of
+            // its charge points (the strongest; the others may well be free),
+            // up to a quarter of an hour behind — and the connector with the
+            // customer's own car on it reports "occupied". So the report never
+            // bars the start (the map does not either); only a session of our
+            // own does.
             const startable = !session;
             const reportedFree = s.status === 'available';
             return (
