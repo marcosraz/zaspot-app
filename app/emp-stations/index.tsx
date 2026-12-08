@@ -53,6 +53,10 @@ const PENDING_POLL_MS = 3_000;
 const AWAIT_START_MS = 100_000;
 /** After this long without a plugged-in car, hint that nothing is charging. */
 const NOT_CONNECTED_HINT_MS = 3 * 60_000;
+/** How long the station list waits for a position before it loads without one. */
+const LOCATION_WAIT_MS = 5_000;
+/** A position the phone already has is good enough if it is at most this old. */
+const LAST_POSITION_MAX_AGE_MS = 15 * 60_000;
 
 /** Failed starts already shown (or seen in the start sheet) in this app run. */
 const shownFailedStartIds = new Set<string>();
@@ -399,28 +403,71 @@ export default function EmpStationsScreen() {
   }, [sessionStatus, loadHistory]);
 
   useEffect(() => {
-    (async () => {
-      refreshSession();
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      let params = {};
-      if (status === 'granted') {
-        try {
-          const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-          params = { lat: loc.coords.latitude, lng: loc.coords.longitude, radius_km: 50, groupByLocation: true };
-        } catch {
-          // no location → fetch generic list
-        }
-      }
-      // group=location: one row per site with evses[] → connector picker works and
-      // multi-connector sites no longer appear as duplicate rows.
-      const res = await fetchEmpStations({ ...(params ?? {}), groupByLocation: true });
+    let gone = false;
+    type Position = { latitude: number; longitude: number };
+
+    // group=location: one row per site with evses[] → connector picker works and
+    // multi-connector sites no longer appear as duplicate rows.
+    const loadStations = async (position: Position | null, isRefinement = false) => {
+      const res = await fetchEmpStations({
+        ...(position ? { lat: position.latitude, lng: position.longitude, radius_km: 50 } : {}),
+        groupByLocation: true,
+      });
+      if (gone) return;
       if (res.ok && res.data?.success) {
         setStations(res.data.stations);
-      } else {
+        setError(null);
+      } else if (!isRefinement) {
         setError(tx.loadFailed);
       }
       setLoading(false);
+    };
+
+    (async () => {
+      refreshSession();
+      // The position only decides which stations are listed. Indoors or under a
+      // roof a fix can take a minute or never come, so the list waits for it
+      // only briefly — and nothing else on the screen waits for it at all.
+      let position: Position | null = null;
+      // A fix that was asked for but did not come in time for the first list.
+      let lateFix: Promise<Position | null> | null = null;
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status === 'granted') {
+          const recent = await Location.getLastKnownPositionAsync({ maxAge: LAST_POSITION_MAX_AGE_MS }).catch(() => null);
+          if (recent) {
+            position = recent.coords;
+          } else {
+            const fix = Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).then(
+              (loc): Position | null => loc.coords,
+              () => null
+            );
+            position = await Promise.race([
+              fix,
+              new Promise<null>((resolve) => setTimeout(() => resolve(null), LOCATION_WAIT_MS)),
+            ]);
+            if (!position) {
+              lateFix = fix;
+              // Where the phone last was, however long ago, still beats a list
+              // without any place — the fix corrects it if it comes.
+              const old = await Location.getLastKnownPositionAsync().catch(() => null);
+              if (old) position = old.coords;
+            }
+          }
+        }
+      } catch {
+        // no location → generic list
+      }
+      if (gone) return;
+      await loadStations(position);
+      if (lateFix) {
+        const late = await lateFix;
+        if (late && !gone) await loadStations(late, true);
+      }
     })();
+    return () => {
+      gone = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -541,8 +588,6 @@ export default function EmpStationsScreen() {
 
   const RECEIPT_STATUS = tx.receiptStatus;
 
-  if (loading) return <ActivityIndicator style={{ flex: 1 }} color={Colors.brand.accentGreen} />;
-
   return (
     <>
       <Stack.Screen options={{ title: 'eRoaming (Hubject)', headerShown: true }} />
@@ -615,12 +660,18 @@ export default function EmpStationsScreen() {
             </View>
           )}
 
-          <View style={[styles.infoCard, { backgroundColor: Colors.brand.accentGreen + '15', borderColor: Colors.brand.accentGreen }]}>
-            <Ionicons name="globe" size={20} color={Colors.brand.accentGreen} />
-            <Text style={[styles.infoText, { color: colors.text }]}>
-              {tx.loaded(stations.length)}
-            </Text>
-          </View>
+          {/* Only the station list waits for loading. A running session, its
+              stop button and any notice above are there from the first moment. */}
+          {loading ? (
+            <ActivityIndicator style={{ paddingVertical: 48 }} color={Colors.brand.accentGreen} />
+          ) : (
+            <View style={[styles.infoCard, { backgroundColor: Colors.brand.accentGreen + '15', borderColor: Colors.brand.accentGreen }]}>
+              <Ionicons name="globe" size={20} color={Colors.brand.accentGreen} />
+              <Text style={[styles.infoText, { color: colors.text }]}>
+                {tx.loaded(stations.length)}
+              </Text>
+            </View>
+          )}
 
           {error && <Text style={{ color: colors.error, padding: 14 }}>{error}</Text>}
 
