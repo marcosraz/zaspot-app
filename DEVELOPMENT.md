@@ -54,6 +54,16 @@ Dann QR-Code mit Expo Go scannen.
 npx expo start --tunnel
 ```
 
+### Bildschirm-Tests (Jest)
+```bash
+scripts/ui-tests.sh                    # alle
+scripts/ui-tests.sh -t "handed over"   # nur Tests, deren Name passt
+```
+Tests liegen in `__uitest__/` (bisher: eRoaming-Screen, Start/Stopp/Fehlerfälle).
+Sie laufen in einer Kopie unter `/tmp`, weil Jest im Projekt-`node_modules` den
+nativen Fingerabdruck ändern und damit `ota-update.sh` blockieren würde —
+Testpakete deshalb **nicht** in `package.json` aufnehmen (Details im Skript).
+
 ## EAS Build
 
 ### APK für Android erstellen
