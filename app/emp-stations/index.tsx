@@ -84,6 +84,7 @@ interface EmpTexts {
   debt: (amount: string) => string;
   insufficient: (min: number, bal: string | null) => string;
   alreadyActive: string;
+  tryAgainNow: string;
   stopCharging: string;
   loaded: (n: number) => string;
   myRoaming: string;
@@ -122,7 +123,8 @@ const TEXTS: Record<Language, EmpTexts> = {
     pickConnector: 'Vyberte konektor, do kterého je zapojené vaše auto.',
     debt: (a) => `Z předchozího nabíjení zbývá doplatit ${a} Kč. Dobijte kredit — nedoplatek se strhne automaticky a nabíjení bude znovu možné.`,
     insufficient: (min, bal) => `Nedostatečný kredit. Pro roaming na této stanici je potřeba alespoň ${min} Kč` + (bal != null ? ` (máte ${bal} Kč).` : '.'),
-    alreadyActive: 'Už máte aktivní roamingové nabíjení.',
+    alreadyActive: 'Máte ještě otevřené roamingové nabíjení. Nejdřív ho ukončete tlačítkem „Ukončit nabíjení“, potom můžete spustit nové.',
+    tryAgainNow: 'Předchozí relace je už uzavřená. Klepněte prosím znovu na „Zahájit nabíjení“.',
     stopCharging: 'Ukončit nabíjení',
     loaded: (n) => `Načteno ${n} stanic z evropské Hubject sítě. Plaťte s vaším ZAspot kreditem.`,
     myRoaming: 'Moje roamingová nabíjení',
@@ -159,7 +161,8 @@ const TEXTS: Record<Language, EmpTexts> = {
     pickConnector: 'Select the connector your car is plugged into.',
     debt: (a) => `${a} CZK is still outstanding from a previous charge. Top up your credit — the outstanding amount is deducted automatically and charging becomes available again.`,
     insufficient: (min, bal) => `Insufficient credit. Roaming at this station requires at least ${min} CZK` + (bal != null ? ` (you have ${bal} CZK).` : '.'),
-    alreadyActive: 'You already have an active roaming charge.',
+    alreadyActive: 'You still have an open roaming charge. End it with “Stop charging” first, then you can start a new one.',
+    tryAgainNow: 'The previous session is closed now. Please tap “Start charging” again.',
     stopCharging: 'Stop charging',
     loaded: (n) => `Loaded ${n} stations from the European Hubject network. Pay with your ZAspot credit.`,
     myRoaming: 'My roaming charges',
@@ -196,7 +199,8 @@ const TEXTS: Record<Language, EmpTexts> = {
     pickConnector: 'Wählen Sie den Anschluss, an dem Ihr Auto angeschlossen ist.',
     debt: (a) => `Aus einem früheren Ladevorgang sind noch ${a} Kč offen. Laden Sie Guthaben auf — der Fehlbetrag wird automatisch abgezogen und Laden ist wieder möglich.`,
     insufficient: (min, bal) => `Unzureichendes Guthaben. Für Roaming an dieser Ladestation sind mindestens ${min} Kč erforderlich` + (bal != null ? ` (Sie haben ${bal} Kč).` : '.'),
-    alreadyActive: 'Sie haben bereits einen aktiven Roaming-Ladevorgang.',
+    alreadyActive: 'Sie haben noch einen offenen Roaming-Ladevorgang. Beenden Sie ihn zuerst mit „Laden beenden“, danach können Sie neu starten.',
+    tryAgainNow: 'Die vorherige Sitzung ist inzwischen abgeschlossen. Tippen Sie bitte noch einmal auf „Laden starten“.',
     stopCharging: 'Laden beenden',
     loaded: (n) => `${n} Ladestationen aus dem europäischen Hubject-Netz geladen. Bezahlen Sie mit Ihrem ZAspot-Guthaben.`,
     myRoaming: 'Meine Roaming-Ladevorgänge',
@@ -233,7 +237,8 @@ const TEXTS: Record<Language, EmpTexts> = {
     pickConnector: 'Wybierz złącze, do którego podłączony jest Twój samochód.',
     debt: (a) => `Z poprzedniego ładowania pozostało do zapłaty ${a} Kč. Doładuj środki — zaległość zostanie potrącona automatycznie i ładowanie znów będzie możliwe.`,
     insufficient: (min, bal) => `Niewystarczające środki. Roaming na tej stacji wymaga co najmniej ${min} Kč` + (bal != null ? ` (masz ${bal} Kč).` : '.'),
-    alreadyActive: 'Masz już aktywne ładowanie w roamingu.',
+    alreadyActive: 'Masz jeszcze otwarte ładowanie w roamingu. Najpierw zakończ je przyciskiem „Zakończ ładowanie”, potem możesz uruchomić nowe.',
+    tryAgainNow: 'Poprzednia sesja jest już zamknięta. Naciśnij ponownie „Rozpocznij ładowanie”.',
     stopCharging: 'Zakończ ładowanie',
     loaded: (n) => `Wczytano ${n} stacji z europejskiej sieci Hubject. Płać środkami ZAspot.`,
     myRoaming: 'Moje ładowania w roamingu',
@@ -270,7 +275,8 @@ const TEXTS: Record<Language, EmpTexts> = {
     pickConnector: 'Odaberite konektor na koji je priključen Vaš automobil.',
     debt: (a) => `Od prethodnog punjenja preostaje za platiti ${a} Kč. Nadoplatite kredit — dugovanje će se automatski naplatiti i punjenje će ponovno biti moguće.`,
     insufficient: (min, bal) => `Nedovoljno kredita. Za roaming na ovoj punionici potrebno je najmanje ${min} Kč` + (bal != null ? ` (imate ${bal} Kč).` : '.'),
-    alreadyActive: 'Već imate aktivno roaming punjenje.',
+    alreadyActive: 'Još imate otvoreno roaming punjenje. Najprije ga završite gumbom „Završi punjenje“, zatim možete pokrenuti novo.',
+    tryAgainNow: 'Prethodna sesija je sada zatvorena. Ponovno dodirnite „Pokreni punjenje“.',
     stopCharging: 'Završi punjenje',
     loaded: (n) => `Učitano ${n} punionica iz europske mreže Hubject. Plaćajte svojim ZAspot kreditom.`,
     myRoaming: 'Moja roaming punjenja',
@@ -460,8 +466,21 @@ export default function EmpStationsScreen() {
       const bal = res.data?.balance_czk;
       setStartError(tx.insufficient(min, bal != null ? bal.toFixed(0) : null));
     } else if (res.status === 409) {
-      setStartError(tx.alreadyActive);
-      refreshSession();
+      // Something of ours is still open and blocks a new start. Close the
+      // sheet so the banner with that session — and its stop button — is what
+      // the user sees, and say what to do about it.
+      const current = await refreshSession();
+      if (current) {
+        setSelected(null);
+        setNotice({
+          kind: 'info',
+          text: current.session_status === 'pending' ? tx.startStillPending : tx.alreadyActive,
+        });
+      } else {
+        // null: the blocking session closed in the meantime, the sheet stays
+        // open for another tap. undefined: we could not read it.
+        setStartError(current === null ? tx.tryAgainNow : tx.alreadyActive);
+      }
     } else if (res.status === 0) {
       // Our request got no answer — it may still have gone through. Look for
       // the session before suggesting another try.
