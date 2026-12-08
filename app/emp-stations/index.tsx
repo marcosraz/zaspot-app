@@ -40,7 +40,8 @@ import {
   fetchActiveEmpSession,
   EmpRoamingSession,
 } from '../../lib/v2Features';
-import { pickEvseForStart, describeEvse, remoteStartErrorMessage } from '../../lib/empRoaming';
+import { pickEvseForStart, describeEvse, remoteStartErrorMessage, sitePlugTypes } from '../../lib/empRoaming';
+import { takeHandedOverEmpSite } from '../../lib/empHandoff';
 import { fetchEmpSessions, EmpReceipt } from '../../lib/v2Features';
 import { formatDbDate } from '../../lib/dates';
 import { useLanguage } from '../../context/LanguageContext';
@@ -98,6 +99,7 @@ interface EmpTexts {
   loaded: (n: number) => string;
   myRoaming: string;
   tapToCharge: string;
+  tapIfPlugged: string;
   power: string;
   priceInclRoaming: string;
   perCdr: string;
@@ -138,6 +140,7 @@ const TEXTS: Record<Language, EmpTexts> = {
     loaded: (n) => `Načteno ${n} stanic z evropské Hubject sítě. Plaťte s vaším ZAspot kreditem.`,
     myRoaming: 'Moje roamingová nabíjení',
     tapToCharge: 'Klepněte pro nabíjení',
+    tapIfPlugged: 'Není hlášena jako volná – klepněte, pokud je připojen váš vůz',
     power: 'Výkon',
     priceInclRoaming: 'Cena vč. roamingu',
     perCdr: 'dle CDR',
@@ -176,6 +179,7 @@ const TEXTS: Record<Language, EmpTexts> = {
     loaded: (n) => `Loaded ${n} stations from the European Hubject network. Pay with your ZAspot credit.`,
     myRoaming: 'My roaming charges',
     tapToCharge: 'Tap to charge',
+    tapIfPlugged: 'Not reported as free – tap if your car is plugged in',
     power: 'Power',
     priceInclRoaming: 'Price incl. roaming',
     perCdr: 'per CDR',
@@ -214,6 +218,7 @@ const TEXTS: Record<Language, EmpTexts> = {
     loaded: (n) => `${n} Ladestationen aus dem europäischen Hubject-Netz geladen. Bezahlen Sie mit Ihrem ZAspot-Guthaben.`,
     myRoaming: 'Meine Roaming-Ladevorgänge',
     tapToCharge: 'Zum Laden tippen',
+    tapIfPlugged: 'Nicht als frei gemeldet – tippen, wenn Ihr Fahrzeug angeschlossen ist',
     power: 'Leistung',
     priceInclRoaming: 'Preis inkl. Roaming',
     perCdr: 'laut CDR',
@@ -252,6 +257,7 @@ const TEXTS: Record<Language, EmpTexts> = {
     loaded: (n) => `Wczytano ${n} stacji z europejskiej sieci Hubject. Płać środkami ZAspot.`,
     myRoaming: 'Moje ładowania w roamingu',
     tapToCharge: 'Dotknij, aby ładować',
+    tapIfPlugged: 'Nie jest zgłoszona jako wolna – dotknij, jeśli Twój pojazd jest podłączony',
     power: 'Moc',
     priceInclRoaming: 'Cena z roamingiem',
     perCdr: 'wg CDR',
@@ -290,6 +296,7 @@ const TEXTS: Record<Language, EmpTexts> = {
     loaded: (n) => `Učitano ${n} punionica iz europske mreže Hubject. Plaćajte svojim ZAspot kreditom.`,
     myRoaming: 'Moja roaming punjenja',
     tapToCharge: 'Dodirnite za punjenje',
+    tapIfPlugged: 'Nije prijavljena kao slobodna – dodirnite ako je vaše vozilo priključeno',
     power: 'Snaga',
     priceInclRoaming: 'Cijena uklj. roaming',
     perCdr: 'prema CDR-u',
@@ -329,6 +336,38 @@ export default function EmpStationsScreen() {
   // plugged-in connector usually reports "occupied", so auto-picking a free one
   // starts the wrong cable — the user has to choose.
   const [selectedEvseId, setSelectedEvseId] = useState<string | null>(null);
+  // The open sheet came from the map's "Charge" button (lib/empHandoff):
+  // backing out of it leads back to the map, not into the list.
+  const sheetFromMap = useRef(false);
+
+  /** Open the start sheet for a site. The connector choice starts empty every
+   *  time: it belongs to one site and must never reach the next one. */
+  const openSheet = (site: EmpStation, fromMap = false) => {
+    sheetFromMap.current = fromMap;
+    setStartError(null);
+    setSelectedEvseId(null);
+    setSelected(site);
+  };
+  const closeSheet = () => {
+    setSelected(null);
+    setSelectedEvseId(null);
+  };
+  /** The user backs out of the sheet without starting. */
+  const dismissSheet = () => {
+    closeSheet();
+    if (sheetFromMap.current) {
+      sheetFromMap.current = false;
+      if (router.canGoBack()) router.back();
+    }
+  };
+
+  // The map's "Charge" button leads here with the site the user tapped, when
+  // the site has more charge points than the map's own dialog can offer.
+  useEffect(() => {
+    const site = takeHandedOverEmpSite();
+    if (site) openSheet(site, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Past roaming sessions with what they cost (receipt per row).
   const [history, setHistory] = useState<EmpReceipt[]>([]);
   const loadHistory = useCallback(async () => {
@@ -504,7 +543,9 @@ export default function EmpStationsScreen() {
     setStarting(true);
     setStartError(null);
     const evses = selected.evses ?? [];
-    const userPicked = evses.length > 1 ? selectedEvseId : null;
+    // Only a charge point of THIS site counts as chosen.
+    const userPicked =
+      evses.length > 1 ? (evses.find((e) => e.evse_id === selectedEvseId)?.evse_id ?? null) : null;
     if (evses.length > 1 && !userPicked) {
       setStarting(false);
       setStartError(tx.pickConnector);
@@ -514,7 +555,7 @@ export default function EmpStationsScreen() {
     const res = await empRemoteStart(evseId, { connectorSelected: !!userPicked });
     setStarting(false);
     if (res.ok && res.data?.success) {
-      setSelected(null);
+      closeSheet();
       setNotice(null);
       // `pending`: the operator has not answered yet. The banner shows the
       // waiting session; its outcome arrives through the poll.
@@ -522,7 +563,7 @@ export default function EmpStationsScreen() {
       await refreshSession();
     } else if (res.status === 401) {
       // Close the sheet first — it would stay on top of the login screen.
-      setSelected(null);
+      closeSheet();
       askToSignIn();
     } else if (res.status === 402 && res.data?.reason === 'outstanding_debt') {
       const debt = (res.data.debt_czk ?? 0).toFixed(2);
@@ -537,7 +578,7 @@ export default function EmpStationsScreen() {
       // the user sees, and say what to do about it.
       const current = await refreshSession();
       if (current) {
-        setSelected(null);
+        closeSheet();
         setNotice({
           kind: 'info',
           text: current.session_status === 'pending' ? tx.startStillPending : tx.alreadyActive,
@@ -554,7 +595,7 @@ export default function EmpStationsScreen() {
       const current = await refreshSession({ quietFailed: true });
       if (current) {
         setStartError(null);
-        setSelected(null);
+        closeSheet();
       }
     } else {
       setStartError(remoteStartErrorMessage(res.data, language, res.status));
@@ -725,7 +766,13 @@ export default function EmpStationsScreen() {
           )}
 
           {stations.map((s, idx) => {
-            const startable = s.status === 'available' && !session;
+            // Whether a site is "free" is the operator's report about one of
+            // its charge points and can be days old — and the connector with
+            // the customer's own car on it reports "occupied". So the report
+            // never bars the start (the map does not either); only a session
+            // of our own does.
+            const startable = !session;
+            const reportedFree = s.status === 'available';
             return (
               <Animated.View
                 key={s.evse_id}
@@ -734,10 +781,7 @@ export default function EmpStationsScreen() {
               <PressableScale
                 style={[styles.stationCard, { backgroundColor: colors.surface, borderColor: colors.borderLight }]}
                 onPress={() => {
-                  if (startable) {
-                    setStartError(null);
-                    setSelected(s);
-                  }
+                  if (startable) openSheet(s);
                 }}
                 scaleTo={startable ? 0.97 : 1}
                 haptic={startable}
@@ -753,7 +797,7 @@ export default function EmpStationsScreen() {
 
                 <View style={styles.specsRow}>
                   <Spec icon="flash" label={`${s.max_power_kw} kW`} colors={colors} />
-                  <Spec icon="hardware-chip" label={s.connectors.map((c) => c.type).join(', ') || '–'} colors={colors} />
+                  <Spec icon="hardware-chip" label={sitePlugTypes(s).join(', ') || '–'} colors={colors} />
                   {(s.price_czk_kwh != null || s.price_per_kwh != null) && (
                     <Spec
                       icon="cash"
@@ -769,9 +813,9 @@ export default function EmpStationsScreen() {
 
                 {startable && (
                   <View style={styles.startHint}>
-                    <Ionicons name="play-circle" size={16} color={Colors.brand.accentGreen} />
-                    <Text style={[styles.startHintText, { color: Colors.brand.accentGreen }]}>
-                      {tx.tapToCharge}
+                    <Ionicons name="play-circle" size={16} color={reportedFree ? Colors.brand.accentGreen : colors.textMuted} />
+                    <Text style={[styles.startHintText, { color: reportedFree ? Colors.brand.accentGreen : colors.textMuted }]}>
+                      {reportedFree ? tx.tapToCharge : tx.tapIfPlugged}
                     </Text>
                   </View>
                 )}
@@ -786,7 +830,7 @@ export default function EmpStationsScreen() {
           visible={selected !== null}
           transparent
           animationType="slide"
-          onRequestClose={() => !starting && setSelected(null)}
+          onRequestClose={() => !starting && dismissSheet()}
         >
           <View style={styles.modalBackdrop}>
             <View style={[styles.modalSheet, { backgroundColor: colors.surface }]}>
@@ -874,7 +918,7 @@ export default function EmpStationsScreen() {
 
               <TouchableOpacity
                 style={styles.cancelButton}
-                onPress={() => { setSelected(null); setSelectedEvseId(null); }}
+                onPress={dismissSheet}
                 disabled={starting}
               >
                 <Text style={[styles.cancelButtonText, { color: colors.textMuted }]}>{tx.cancel}</Text>
@@ -910,7 +954,8 @@ const styles = StyleSheet.create({
   specsRow: { flexDirection: 'row', gap: 14, marginTop: 12, flexWrap: 'wrap' },
   spec: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   startHint: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
-  startHintText: { fontSize: 12, fontWeight: '700' },
+  // flexShrink: the longer hint ("not reported as free …") wraps instead of running out of the card
+  startHintText: { fontSize: 12, fontWeight: '700', flexShrink: 1 },
 
   // Active session banner
   sessionBanner: { borderRadius: 14, padding: 14, gap: 12 },

@@ -52,6 +52,9 @@ export interface ChargingStation {
   // Hubject-Roaming-Standorte (id "emp-…"): alle Ladepunkte des Standorts,
   // damit der Start einen freien Konnektor wählen kann.
   emp_evses?: import('./v2Features').EmpEvse[];
+  // Der Standort so, wie ihn die Roaming-API geliefert hat — die Karte reicht
+  // ihn an den eRoaming-Bildschirm weiter (lib/empHandoff).
+  emp_site?: import('./v2Features').EmpStation;
 }
 
 // Fetch all stations

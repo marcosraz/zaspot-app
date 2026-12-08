@@ -31,7 +31,8 @@ import { Layout } from '../../constants/layout';
 import { ChargingStation } from '../../lib/stations';
 import { fetchStationsWithCache, fetchOcppStationsWithCache, formatCacheAge } from '../../lib/stationsCache';
 import { fetchEmpStations, empRemoteStart } from '../../lib/v2Features';
-import { pickEvseForStart, describeEvse, remoteStartErrorMessage } from '../../lib/empRoaming';
+import { pickEvseForStart, describeEvse, remoteStartErrorMessage, sitePlugTypes } from '../../lib/empRoaming';
+import { handOverEmpSite } from '../../lib/empHandoff';
 import { openNavigationTo } from '../../lib/navigation';
 import FavoriteButton from '../../components/FavoriteButton';
 import { LiveStationPrice } from '../../components/LiveStationPrice';
@@ -392,7 +393,10 @@ export default function MapScreen() {
     status: s.status === 'available' ? 'operational' : 'offline',
     operator: s.operator,
     operator_phone: null,
-    connector_types: s.connectors.map((c) => c.type),
+    // Every plug type at the site, not only the representative's: otherwise a
+    // site with CCS, CHAdeMO and Type 2 reads "CHAdeMO" on its card and drops
+    // off the map as soon as the connector filter is set to CCS.
+    connector_types: sitePlugTypes(s),
     // Grouped rows represent a whole site: evse_count = charge points there
     // (the representative row only carries the top EVSE's plug list).
     num_connectors: Math.max(s.evse_count, s.connectors.length),
@@ -401,6 +405,7 @@ export default function MapScreen() {
     parking_fee: null,
     description: null,
     emp_evses: s.evses,
+    emp_site: s,
   });
 
   // Cap the pan-accumulated roaming cache: panning across Europe used to grow
@@ -635,9 +640,12 @@ export default function MapScreen() {
     };
     // Multi-connector site: the user must say which cable their car is on — the
     // plugged-in connector typically reports "occupied", so auto-picking a free
-    // one would start the wrong cable. Native alerts fit ~3 choices; beyond that
-    // hand off to the roaming screen with its chip picker.
-    if (evses.length > 1 && evses.length <= 3) {
+    // one would start the wrong cable. A native alert can only ask as long as
+    // every charge point gets a button: Android shows three buttons in total and
+    // drops the rest without a word, so next to "Cancel" there is room for two
+    // (a third charge point was simply not on offer there); iOS takes three.
+    const maxAlertChoices = Platform.OS === 'android' ? 2 : 3;
+    if (evses.length > 1 && evses.length <= maxAlertChoices) {
       Alert.alert(
         tx.startTitle,
         `${station.name}\n\n${tx.pickConnector}\n\n${note}`,
@@ -651,8 +659,11 @@ export default function MapScreen() {
       );
       return;
     }
-    if (evses.length > 3) {
-      setSelectedStation(null);
+    if (evses.length > maxAlertChoices) {
+      // The eRoaming screen's start sheet offers any number of charge points.
+      // It gets the site along, so it opens for this one; the card stays
+      // selected here for the case that the user backs out of the sheet.
+      if (station.emp_site) handOverEmpSite(station.emp_site);
       router.push('/emp-stations');
       return;
     }

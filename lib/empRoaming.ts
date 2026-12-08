@@ -135,6 +135,17 @@ export function pickEvseForStart(station: Pick<EmpStation, 'evse_id' | 'evses'>)
   return sorted[0];
 }
 
+/**
+ * Every plug type found at a site, the representative's first. A site row
+ * stands for all its charge points, but carries only the plug list of one (the
+ * strongest): a site with CCS, CHAdeMO and Type 2 would read "CHAdeMO".
+ */
+export function sitePlugTypes(site: Pick<EmpStation, 'connectors' | 'evses'>): string[] {
+  return Array.from(
+    new Set([...site.connectors.map((c) => c.type), ...(site.evses ?? []).flatMap((e) => e.plugs)])
+  );
+}
+
 /** Human label for the confirm dialog, e.g. "CCS · 150 kW · free". */
 export function describeEvse(e: EmpEvse, language: Language): string {
   const tx = TEXTS[language];
