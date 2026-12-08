@@ -636,10 +636,49 @@ export interface EmpRoamingSession {
   evse_id: string;
   station_name: string | null;
   operator_name: string | null;
+  /** pending = start sent, operator has not answered yet (up to a minute);
+   *  authorizing = operator accepted the start — whether the car is charging
+   *  is not known (hardly any operator reports it); active = operator reported
+   *  that charging began. */
   session_status: 'pending' | 'authorizing' | 'active' | 'completed' | 'failed';
   hubject_session_id: string | null;
   requested_at: string | null;
   started_at: string | null;
+  /** What the operator currently reports for the connector ('Available',
+   *  'Occupied', ...). 'Available' = nothing is plugged in there. */
+  connector_status?: string | null;
+  connector_status_at?: string | null;
+}
+
+/** Why a roaming start did not lead to a charge (server: lib/emp-roaming.ts). */
+export type EmpStartFailureReason =
+  | 'emp_not_activated'
+  | 'no_ev_connected'
+  | 'station_busy'
+  | 'station_out_of_service'
+  | 'station_unreachable'
+  | 'station_unknown'
+  | 'no_answer'
+  | 'not_started'
+  | 'expired'
+  | 'charger_error'
+  | 'hubject_rejected'
+  | 'operator_rejected'
+  | 'service_unavailable'
+  | 'outstanding_debt';
+
+/** A start that failed after the request had already been answered with
+ *  `pending`, or that the operator accepted without a charge ever beginning. */
+export interface EmpFailedStart {
+  id: string;
+  evse_id: string;
+  station_name: string | null;
+  operator_name: string | null;
+  reason: EmpStartFailureReason;
+  error?: string;
+  error_code?: string | null;
+  requested_at?: string | null;
+  ended_at?: string | null;
 }
 
 export interface EmpCompletedSession {
@@ -655,7 +694,9 @@ export interface EmpCompletedSession {
 
 /** Start charging at a foreign (Hubject) station. 402 = balance below the
  *  roaming minimum (min_balance_czk in the response), 409 = a roaming session
- *  is already running. */
+ *  is already running. 202 with `pending` = the operator has not answered yet
+ *  (it may take up to a minute): the outcome arrives through
+ *  fetchActiveEmpSession() — as `session`, or as `lastFailed` with the reason. */
 export async function empRemoteStart(
   evseId: string,
   opts: { connectorSelected?: boolean } = {}
@@ -664,14 +705,17 @@ export async function empRemoteStart(
   status: number;
   data: {
     success: boolean;
-    sessionId?: string;
+    sessionId?: string | null;
+    /** true (HTTP 202): accepted by our server, operator's answer outstanding. */
+    pending?: boolean;
     error?: string;
     balance_czk?: number;
     min_balance_czk?: number;
-    /** Why the start failed (502): 'emp_not_activated' = Hubject has not activated
+    /** Why the start failed (502/503): 'emp_not_activated' = Hubject has not activated
      *  our EMP account yet, 'no_ev_connected' = the operator wants the cable in the
-     *  car before the start, 'hubject_rejected' | 'operator_rejected' otherwise. */
-    reason?: 'emp_not_activated' | 'no_ev_connected' | 'hubject_rejected' | 'operator_rejected' | 'outstanding_debt';
+     *  car before the start, 'station_busy', 'no_answer', ... — see
+     *  remoteStartErrorMessage(). */
+    reason?: EmpStartFailureReason;
     /** 402 with reason 'outstanding_debt': what is still owed from earlier charges. */
     debt_czk?: number;
     hubject_code?: string | null;
@@ -694,7 +738,20 @@ export async function empRemoteStart(
 export async function empRemoteStop(sessionId?: string): Promise<{
   ok: boolean;
   status: number;
-  data: { success: boolean; error?: string };
+  data: {
+    success: boolean;
+    error?: string;
+    /** true (HTTP 202): stop sent, operator's answer outstanding — the session
+     *  disappears from fetchActiveEmpSession() once it went through. */
+    pending?: boolean;
+    /** false: session closed, but the operator did not confirm a stop (it no
+     *  longer knows the session) — the customer should check the car. */
+    stop_confirmed?: boolean;
+    /** 409 'start_pending' = the start has not been answered yet;
+     *  502 'stop_not_delivered' = the stop did not reach the station. */
+    reason?: 'start_pending' | 'stop_not_delivered' | 'service_unavailable';
+    hubject_code?: string | null;
+  };
 }> {
   return apiFetch(`/emp/remote-stop`, {
     method: 'POST',
@@ -712,6 +769,8 @@ export async function fetchActiveEmpSession(): Promise<{
     success: boolean;
     session: EmpRoamingSession | null;
     lastCompleted?: EmpCompletedSession | null;
+    /** Only while there is no session: the start that just failed, if any. */
+    lastFailed?: EmpFailedStart | null;
   };
 }> {
   return apiFetch(`/emp/session`, { requireAuth: true });

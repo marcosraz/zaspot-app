@@ -14,6 +14,9 @@ import type { Language } from '../constants/translations';
 const TEXTS: Record<Language, {
   connector: string; free: string; occupied: string; outOfService: string;
   notActivated: string; noEv: string; hubjectRejected: (code: string) => string; operatorRejected: string;
+  stationBusy: string; stationOutOfService: string; stationUnreachable: string; stationUnknown: string;
+  noAnswer: string; notStarted: string; expired: string; chargerError: string;
+  serviceUnavailable: string; noConnection: string;
 }> = {
   cz: {
     connector: 'Konektor',
@@ -24,6 +27,16 @@ const TEXTS: Record<Language, {
     noEv: 'Stanice nevidí připojené vozidlo. Nejdřív zapojte kabel do auta a potom spusťte nabíjení znovu.',
     hubjectRejected: (c) => `Roamingová platforma požadavek odmítla (kód ${c}). Zkuste to znovu nebo vyberte jinou stanici.`,
     operatorRejected: 'Operátor stanice požadavek odmítl. Zkuste to znovu nebo vyberte jinou stanici.',
+    stationBusy: 'Konektor je právě obsazený nebo rezervovaný. Vyberte jiný konektor nebo to zkuste později.',
+    stationOutOfService: 'Stanice hlásí, že je mimo provoz. Vyberte prosím jinou stanici.',
+    stationUnreachable: 'Operátor se se stanicí nedokázal spojit. Zkuste to za chvíli znovu nebo vyberte jinou stanici.',
+    stationUnknown: 'Tuto stanici teď nelze přes roaming spustit. Vyberte prosím jinou stanici.',
+    noAnswer: 'Operátor stanice neodpověděl. Pokud stanice přesto začne nabíjet, nabíjení se vyúčtuje jako obvykle. Jinak to prosím zkuste znovu.',
+    notStarted: 'Operátor start přijal, ale nabíjení nezačalo. Zapojte kabel do auta a spusťte nabíjení znovu.',
+    expired: 'Relace byla uzavřena, protože operátor žádné nabíjení nenahlásil.',
+    chargerError: 'Stanice nahlásila chybu a nabíjení nespustila. Zkontrolujte kabel nebo vyberte jinou stanici.',
+    serviceUnavailable: 'Roaming je dočasně nedostupný. Zkuste to prosím za chvíli znovu.',
+    noConnection: 'Server neodpověděl (slabé připojení?). Než to zkusíte znovu, zkontrolujte na obrazovce eRoaming, zda se nabíjení nespustilo.',
   },
   en: {
     connector: 'Connector',
@@ -34,6 +47,16 @@ const TEXTS: Record<Language, {
     noEv: 'The station does not detect a connected vehicle. Plug the cable into the car first, then start charging again.',
     hubjectRejected: (c) => `The roaming platform rejected the request (code ${c}). Try again or choose another station.`,
     operatorRejected: 'The station operator rejected the request. Try again or choose another station.',
+    stationBusy: 'This connector is in use or reserved. Choose another connector or try again later.',
+    stationOutOfService: 'The station reports that it is out of service. Please choose another station.',
+    stationUnreachable: 'The operator could not reach the station. Try again in a moment or choose another station.',
+    stationUnknown: 'This station cannot be started through roaming at the moment. Please choose another station.',
+    noAnswer: 'The station operator did not answer. If the station starts charging anyway, the charge is billed as usual. Otherwise please try again.',
+    notStarted: 'The operator accepted the start, but charging did not begin. Plug the cable into the car and start again.',
+    expired: 'The session was closed because the operator never reported a charge.',
+    chargerError: 'The station reported an error and did not start charging. Check the cable or choose another station.',
+    serviceUnavailable: 'Roaming is temporarily unavailable. Please try again in a moment.',
+    noConnection: 'No answer from the server (weak connection?). Before you try again, check on the eRoaming screen whether the charge has started.',
   },
   de: {
     connector: 'Anschluss',
@@ -44,6 +67,16 @@ const TEXTS: Record<Language, {
     noEv: 'Die Ladestation erkennt kein angeschlossenes Fahrzeug. Stecken Sie zuerst das Kabel ins Auto und starten Sie den Ladevorgang dann erneut.',
     hubjectRejected: (c) => `Die Roaming-Plattform hat die Anfrage abgelehnt (Code ${c}). Versuchen Sie es erneut oder wählen Sie eine andere Ladestation.`,
     operatorRejected: 'Der Betreiber der Ladestation hat die Anfrage abgelehnt. Versuchen Sie es erneut oder wählen Sie eine andere Ladestation.',
+    stationBusy: 'Dieser Anschluss ist belegt oder reserviert. Wählen Sie einen anderen Anschluss oder versuchen Sie es später erneut.',
+    stationOutOfService: 'Die Ladestation meldet, dass sie außer Betrieb ist. Bitte wählen Sie eine andere Ladestation.',
+    stationUnreachable: 'Der Betreiber konnte die Ladestation nicht erreichen. Versuchen Sie es gleich noch einmal oder wählen Sie eine andere Ladestation.',
+    stationUnknown: 'Diese Ladestation lässt sich derzeit nicht über Roaming starten. Bitte wählen Sie eine andere Ladestation.',
+    noAnswer: 'Der Betreiber der Ladestation hat nicht geantwortet. Startet die Ladestation trotzdem, wird der Ladevorgang wie gewohnt abgerechnet. Andernfalls versuchen Sie es bitte erneut.',
+    notStarted: 'Der Betreiber hat den Start angenommen, aber der Ladevorgang hat nicht begonnen. Stecken Sie das Kabel ins Auto und starten Sie erneut.',
+    expired: 'Die Sitzung wurde geschlossen, weil der Betreiber keinen Ladevorgang gemeldet hat.',
+    chargerError: 'Die Ladestation hat einen Fehler gemeldet und den Ladevorgang nicht gestartet. Prüfen Sie das Kabel oder wählen Sie eine andere Ladestation.',
+    serviceUnavailable: 'Roaming ist vorübergehend nicht verfügbar. Bitte versuchen Sie es gleich noch einmal.',
+    noConnection: 'Keine Antwort vom Server (schwache Verbindung?). Prüfen Sie im Bereich eRoaming, ob der Ladevorgang gestartet wurde, bevor Sie es erneut versuchen.',
   },
   pl: {
     connector: 'Złącze',
@@ -54,6 +87,16 @@ const TEXTS: Record<Language, {
     noEv: 'Stacja nie wykrywa podłączonego pojazdu. Najpierw podłącz kabel do samochodu, a następnie ponownie rozpocznij ładowanie.',
     hubjectRejected: (c) => `Platforma roamingowa odrzuciła żądanie (kod ${c}). Spróbuj ponownie lub wybierz inną stację.`,
     operatorRejected: 'Operator stacji odrzucił żądanie. Spróbuj ponownie lub wybierz inną stację.',
+    stationBusy: 'To złącze jest zajęte lub zarezerwowane. Wybierz inne złącze lub spróbuj ponownie później.',
+    stationOutOfService: 'Stacja zgłasza, że jest nieczynna. Wybierz inną stację.',
+    stationUnreachable: 'Operator nie mógł połączyć się ze stacją. Spróbuj ponownie za chwilę lub wybierz inną stację.',
+    stationUnknown: 'Tej stacji nie można obecnie uruchomić przez roaming. Wybierz inną stację.',
+    noAnswer: 'Operator stacji nie odpowiedział. Jeśli stacja mimo to rozpocznie ładowanie, zostanie ono rozliczone jak zwykle. W przeciwnym razie spróbuj ponownie.',
+    notStarted: 'Operator przyjął start, ale ładowanie się nie rozpoczęło. Podłącz kabel do samochodu i uruchom ładowanie ponownie.',
+    expired: 'Sesja została zamknięta, ponieważ operator nie zgłosił ładowania.',
+    chargerError: 'Stacja zgłosiła błąd i nie rozpoczęła ładowania. Sprawdź kabel lub wybierz inną stację.',
+    serviceUnavailable: 'Roaming jest chwilowo niedostępny. Spróbuj ponownie za chwilę.',
+    noConnection: 'Brak odpowiedzi serwera (słabe połączenie?). Zanim spróbujesz ponownie, sprawdź na ekranie eRoaming, czy ładowanie się rozpoczęło.',
   },
   hr: {
     connector: 'Konektor',
@@ -64,6 +107,16 @@ const TEXTS: Record<Language, {
     noEv: 'Punionica ne prepoznaje priključeno vozilo. Najprije priključite kabel u automobil, a zatim ponovno pokrenite punjenje.',
     hubjectRejected: (c) => `Roaming platforma odbila je zahtjev (kod ${c}). Pokušajte ponovno ili odaberite drugu punionicu.`,
     operatorRejected: 'Operater punionice odbio je zahtjev. Pokušajte ponovno ili odaberite drugu punionicu.',
+    stationBusy: 'Ovaj je konektor zauzet ili rezerviran. Odaberite drugi konektor ili pokušajte ponovno kasnije.',
+    stationOutOfService: 'Punionica javlja da je izvan funkcije. Odaberite drugu punionicu.',
+    stationUnreachable: 'Operater nije uspio uspostaviti vezu s punionicom. Pokušajte ponovno za trenutak ili odaberite drugu punionicu.',
+    stationUnknown: 'Ovu punionicu trenutačno nije moguće pokrenuti putem roaminga. Odaberite drugu punionicu.',
+    noAnswer: 'Operater punionice nije odgovorio. Ako punionica ipak počne puniti, punjenje će se obračunati kao i obično. U suprotnom pokušajte ponovno.',
+    notStarted: 'Operater je prihvatio pokretanje, ali punjenje nije započelo. Priključite kabel u automobil i pokrenite ponovno.',
+    expired: 'Sesija je zatvorena jer operater nije prijavio punjenje.',
+    chargerError: 'Punionica je prijavila pogrešku i nije pokrenula punjenje. Provjerite kabel ili odaberite drugu punionicu.',
+    serviceUnavailable: 'Roaming je privremeno nedostupan. Pokušajte ponovno za trenutak.',
+    noConnection: 'Poslužitelj nije odgovorio (slaba veza?). Prije ponovnog pokušaja provjerite na zaslonu eRoaming je li punjenje pokrenuto.',
   },
 };
 
@@ -102,23 +155,50 @@ function shortPlug(p: string): string {
   return p;
 }
 
-/** Localized error text for a failed empRemoteStart() (non-402/409 case). */
+/**
+ * Localized text for a roaming start that did not lead to a charge: a failed
+ * empRemoteStart() (non-402/409 case) or a `lastFailed` from the session
+ * endpoint. `status` is the HTTP status of the request; 0 = our own request
+ * got no answer (no network), which says nothing about the operator.
+ */
 export function remoteStartErrorMessage(
   data: { reason?: string; hubject_code?: string | null } | undefined,
   language: Language,
+  status?: number,
 ): string {
   const tx = TEXTS[language];
-  if (data?.reason === 'emp_not_activated') {
-    // Hubject code 210 is returned by the CPO's backend: our EMP subscription
-    // exists, but the operator has not yet created CZ-ZAS in their system.
-    return tx.notActivated;
+  if (status === 0) return tx.noConnection;
+  // A server error without a reason is ours, not the operator's refusal.
+  if (!data?.reason && status != null && status >= 500) return tx.serviceUnavailable;
+  switch (data?.reason) {
+    case 'emp_not_activated':
+      // Hubject code 210 is returned by the CPO's backend: our EMP subscription
+      // exists, but the operator has not yet created CZ-ZAS in their system.
+      return tx.notActivated;
+    case 'no_ev_connected':
+      // OICP 510: this operator only accepts a start once the cable is in the car.
+      return tx.noEv;
+    case 'station_busy':
+      return tx.stationBusy;
+    case 'station_out_of_service':
+      return tx.stationOutOfService;
+    case 'station_unreachable':
+      return tx.stationUnreachable;
+    case 'station_unknown':
+      return tx.stationUnknown;
+    case 'no_answer':
+      return tx.noAnswer;
+    case 'not_started':
+      return tx.notStarted;
+    case 'expired':
+      return tx.expired;
+    case 'charger_error':
+      return tx.chargerError;
+    case 'service_unavailable':
+      return tx.serviceUnavailable;
+    case 'hubject_rejected':
+      return tx.hubjectRejected(data.hubject_code ?? '?');
+    default:
+      return tx.operatorRejected;
   }
-  if (data?.reason === 'no_ev_connected') {
-    // OICP 510: this operator only accepts a start once the cable is in the car.
-    return tx.noEv;
-  }
-  if (data?.reason === 'hubject_rejected') {
-    return tx.hubjectRejected(data.hubject_code ?? '?');
-  }
-  return tx.operatorRejected;
 }

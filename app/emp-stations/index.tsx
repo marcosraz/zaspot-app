@@ -4,6 +4,13 @@
  * Customers can start/stop charging at foreign stations here. The chain:
  * empRemoteStart → /api/emp/remote-start → OICP adapter → Hubject → CPO.
  * While a session runs, a status banner is shown and polled every 10s.
+ *
+ * What the banner can honestly say: the operator answers a start with
+ * "accepted" or a refusal — and that answer may take up to a minute, so the
+ * server replies `pending` first and the result arrives through the session
+ * poll. After "accepted" hardly any operator reports whether the car really
+ * charges, so the banner says "start accepted" and points to the charger; a
+ * start that fails later comes back as `lastFailed` with its reason.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -14,6 +21,7 @@ import {
   ActivityIndicator,
   TouchableOpacity,
   Modal,
+  Alert,
 } from 'react-native';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -39,9 +47,37 @@ import { useLanguage } from '../../context/LanguageContext';
 import { getLocale, Language } from '../../constants/translations';
 
 const SESSION_POLL_MS = 10_000;
+/** While the operator's answer to a start is outstanding, look more often. */
+const PENDING_POLL_MS = 3_000;
+/** How long to keep looking for a start the server reported as `pending`. */
+const AWAIT_START_MS = 100_000;
+/** After this long without a plugged-in car, hint that nothing is charging. */
+const NOT_CONNECTED_HINT_MS = 3 * 60_000;
+
+/** Failed starts already shown (or seen in the start sheet) in this app run. */
+const shownFailedStartIds = new Set<string>();
+
+interface Notice {
+  kind: 'error' | 'info';
+  title?: string;
+  text: string;
+}
 
 interface EmpTexts {
   sessionStatus: Record<string, string>;
+  /** Under "start accepted": where to follow the charge. */
+  acceptedHint: string;
+  /** Same place, when the station reports no connected car minutes after the start. */
+  notConnectedHint: string;
+  startFailedTitle: string;
+  stopPending: string;
+  stopNotConfirmed: string;
+  stopFailed: string;
+  startStillPending: string;
+  /** Starting or stopping needs an account; the station list does not. */
+  loginTitle: string;
+  loginMessage: string;
+  signIn: string;
   receiptStatus: Record<EmpReceipt['status'], string>;
   loadFailed: string;
   pickConnector: string;
@@ -63,7 +99,17 @@ interface EmpTexts {
 
 const TEXTS: Record<Language, EmpTexts> = {
   cz: {
-    sessionStatus: { pending: 'Čeká na potvrzení…', authorizing: 'Autorizace u operátora…', active: 'Nabíjení probíhá' },
+    sessionStatus: { pending: 'Čekáme na odpověď operátora… (může trvat až minutu)', authorizing: 'Operátor start přijal', active: 'Nabíjení probíhá' },
+    acceptedHint: 'Průběh nabíjení sledujte na stojanu nebo ve voze – operátor nám ho nehlásí. Cena se odečte po ukončení.',
+    notConnectedHint: 'Stanice zatím nehlásí připojené vozidlo. Pokud nenabíjíte, relaci ukončete a spusťte nabíjení znovu.',
+    startFailedTitle: 'Nabíjení se nespustilo',
+    stopPending: 'Požadavek na ukončení je odeslán, čekáme na potvrzení operátora.',
+    stopNotConfirmed: 'Relace je ukončena, operátor ale zastavení nepotvrdil (relaci už neeviduje). Pokud vůz stále nabíjí, ukončete nabíjení na stojanu nebo ve voze.',
+    stopFailed: 'Ukončení se nepodařilo doručit na stanici. Zkuste to znovu, nebo nabíjení ukončete na stojanu či odpojením kabelu.',
+    startStillPending: 'Start se ještě zpracovává. Zkuste to prosím za pár vteřin.',
+    loginTitle: 'Přihlášení',
+    loginMessage: 'Pro zahájení nabíjení se prosím přihlaste.',
+    signIn: 'Přihlásit se',
     receiptStatus: {
       billed: 'Zaúčtováno',
       pending: 'Čeká na vyúčtování',
@@ -90,7 +136,17 @@ const TEXTS: Record<Language, EmpTexts> = {
     cancel: 'Zrušit',
   },
   en: {
-    sessionStatus: { pending: 'Waiting for confirmation…', authorizing: 'Authorizing with the operator…', active: 'Charging in progress' },
+    sessionStatus: { pending: 'Waiting for the operator’s answer… (can take up to a minute)', authorizing: 'Start accepted by the operator', active: 'Charging in progress' },
+    acceptedHint: 'Follow the charge on the charger or in your car – the operator does not report it to us. The cost is deducted when it ends.',
+    notConnectedHint: 'The station does not report a connected vehicle yet. If you are not charging, end the session and start again.',
+    startFailedTitle: 'Charging did not start',
+    stopPending: 'Stop request sent, waiting for the operator to confirm.',
+    stopNotConfirmed: 'The session is closed, but the operator did not confirm the stop (it no longer knows the session). If the car is still charging, end the charge at the charger or in the car.',
+    stopFailed: 'The stop could not be delivered to the station. Try again, or end the charge at the charger or by unplugging.',
+    startStillPending: 'The start is still being processed. Please try again in a few seconds.',
+    loginTitle: 'Sign in',
+    loginMessage: 'Please sign in to start charging.',
+    signIn: 'Sign in',
     receiptStatus: {
       billed: 'Billed',
       pending: 'Awaiting billing',
@@ -117,7 +173,17 @@ const TEXTS: Record<Language, EmpTexts> = {
     cancel: 'Cancel',
   },
   de: {
-    sessionStatus: { pending: 'Warte auf Bestätigung…', authorizing: 'Autorisierung beim Betreiber…', active: 'Ladevorgang läuft' },
+    sessionStatus: { pending: 'Warten auf die Antwort des Betreibers … (kann bis zu einer Minute dauern)', authorizing: 'Start vom Betreiber angenommen', active: 'Ladevorgang läuft' },
+    acceptedHint: 'Den Ladeverlauf sehen Sie an der Ladesäule oder im Fahrzeug – der Betreiber meldet ihn uns nicht. Abgerechnet wird nach dem Ende.',
+    notConnectedHint: 'Die Ladestation meldet bisher kein angeschlossenes Fahrzeug. Wenn Sie nicht laden, beenden Sie die Sitzung und starten Sie erneut.',
+    startFailedTitle: 'Ladevorgang nicht gestartet',
+    stopPending: 'Stopp-Anfrage gesendet, wir warten auf die Bestätigung des Betreibers.',
+    stopNotConfirmed: 'Die Sitzung ist beendet, der Betreiber hat den Stopp aber nicht bestätigt (er kennt die Sitzung nicht mehr). Lädt das Fahrzeug noch, beenden Sie den Ladevorgang an der Ladesäule oder im Fahrzeug.',
+    stopFailed: 'Der Stopp konnte der Ladestation nicht zugestellt werden. Versuchen Sie es erneut oder beenden Sie den Ladevorgang an der Ladesäule bzw. durch Abziehen des Kabels.',
+    startStillPending: 'Der Start wird noch verarbeitet. Bitte versuchen Sie es in ein paar Sekunden erneut.',
+    loginTitle: 'Anmeldung',
+    loginMessage: 'Bitte melden Sie sich an, um den Ladevorgang zu starten.',
+    signIn: 'Anmelden',
     receiptStatus: {
       billed: 'Abgerechnet',
       pending: 'Abrechnung ausstehend',
@@ -144,7 +210,17 @@ const TEXTS: Record<Language, EmpTexts> = {
     cancel: 'Abbrechen',
   },
   pl: {
-    sessionStatus: { pending: 'Oczekiwanie na potwierdzenie…', authorizing: 'Autoryzacja u operatora…', active: 'Trwa ładowanie' },
+    sessionStatus: { pending: 'Czekamy na odpowiedź operatora… (może potrwać do minuty)', authorizing: 'Operator przyjął start', active: 'Trwa ładowanie' },
+    acceptedHint: 'Przebieg ładowania sprawdzisz na stacji lub w samochodzie – operator nam go nie przekazuje. Koszt zostanie pobrany po zakończeniu.',
+    notConnectedHint: 'Stacja nie zgłasza jeszcze podłączonego pojazdu. Jeśli nie ładujesz, zakończ sesję i uruchom ładowanie ponownie.',
+    startFailedTitle: 'Ładowanie nie zostało uruchomione',
+    stopPending: 'Żądanie zakończenia wysłane, czekamy na potwierdzenie operatora.',
+    stopNotConfirmed: 'Sesja została zamknięta, ale operator nie potwierdził zatrzymania (nie ma już tej sesji). Jeśli samochód nadal się ładuje, zakończ ładowanie na stacji lub w samochodzie.',
+    stopFailed: 'Nie udało się dostarczyć zatrzymania do stacji. Spróbuj ponownie lub zakończ ładowanie na stacji albo odłączając kabel.',
+    startStillPending: 'Start jest jeszcze przetwarzany. Spróbuj ponownie za kilka sekund.',
+    loginTitle: 'Logowanie',
+    loginMessage: 'Zaloguj się, aby rozpocząć ładowanie.',
+    signIn: 'Zaloguj się',
     receiptStatus: {
       billed: 'Rozliczono',
       pending: 'Oczekuje na rozliczenie',
@@ -171,7 +247,17 @@ const TEXTS: Record<Language, EmpTexts> = {
     cancel: 'Anuluj',
   },
   hr: {
-    sessionStatus: { pending: 'Čeka se potvrda…', authorizing: 'Autorizacija kod operatera…', active: 'Punjenje je u tijeku' },
+    sessionStatus: { pending: 'Čekamo odgovor operatera… (može potrajati do jedne minute)', authorizing: 'Operater je prihvatio pokretanje', active: 'Punjenje je u tijeku' },
+    acceptedHint: 'Tijek punjenja pratite na punionici ili u vozilu – operater nam ga ne javlja. Iznos se oduzima po završetku.',
+    notConnectedHint: 'Punionica još ne javlja priključeno vozilo. Ako ne punite, završite sesiju i pokrenite ponovno.',
+    startFailedTitle: 'Punjenje nije pokrenuto',
+    stopPending: 'Zahtjev za zaustavljanje je poslan, čekamo potvrdu operatera.',
+    stopNotConfirmed: 'Sesija je zatvorena, ali operater nije potvrdio zaustavljanje (više ne vodi tu sesiju). Ako se vozilo i dalje puni, završite punjenje na punionici ili u vozilu.',
+    stopFailed: 'Zaustavljanje nije isporučeno punionici. Pokušajte ponovno ili završite punjenje na punionici odnosno odspajanjem kabela.',
+    startStillPending: 'Pokretanje se još obrađuje. Pokušajte ponovno za nekoliko sekundi.',
+    loginTitle: 'Prijava',
+    loginMessage: 'Za pokretanje punjenja prijavite se.',
+    signIn: 'Prijavi se',
     receiptStatus: {
       billed: 'Obračunato',
       pending: 'Čeka obračun',
@@ -210,7 +296,15 @@ export default function EmpStationsScreen() {
   // Active roaming session (status banner)
   const [session, setSession] = useState<EmpRoamingSession | null>(null);
   const [stopping, setStopping] = useState(false);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Something the customer has to be told outside the start sheet: a start
+  // that failed after all, or what became of a stop.
+  const [notice, setNotice] = useState<Notice | null>(null);
+  // The server answered a start with `pending`; until this time we keep
+  // looking for its outcome even if no session is visible yet.
+  const [awaitStartUntil, setAwaitStartUntil] = useState<number | null>(null);
+  // Whether the last look at the server worked — tells "the operator stays
+  // silent" apart from "we are offline" when the waiting runs out.
+  const lastReadOk = useRef(true);
 
   // Start flow (confirm modal)
   const [selected, setSelected] = useState<EmpStation | null>(null);
@@ -226,32 +320,77 @@ export default function EmpStationsScreen() {
     const res = await fetchEmpSessions();
     if (res.ok && res.data?.success) setHistory(res.data.sessions.filter((s) => s.status !== 'active'));
   }, []);
-  useEffect(() => { loadHistory(); }, [loadHistory]);
 
-  const refreshSession = useCallback(async () => {
+  /**
+   * Read the session from the server. A start that has just failed comes back
+   * as `lastFailed`; it is shown once — unless `quietFailed`, used right after
+   * the start sheet has already told the customer why.
+   * Returns the session (null = none, undefined = could not be read).
+   */
+  const refreshSession = useCallback(async (opts?: { quietFailed?: boolean }): Promise<EmpRoamingSession | null | undefined> => {
     const res = await fetchActiveEmpSession();
-    if (res.ok && res.data?.success) {
-      setSession(res.data.session);
+    if (res.status === 401) {
+      // Signed out (or the login expired): there is no session to show.
+      lastReadOk.current = true;
+      setSession(null);
+      setAwaitStartUntil(null);
+      return null;
     }
-  }, []);
-
-  // Poll the session while one is running so the banner tracks
-  // authorizing → active → gone (completed).
-  useEffect(() => {
-    if (session && !pollRef.current) {
-      pollRef.current = setInterval(refreshSession, SESSION_POLL_MS);
+    if (!res.ok || !res.data?.success) {
+      lastReadOk.current = false;
+      return undefined;
     }
-    if (!session && pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
+    lastReadOk.current = true;
+    const current = res.data.session;
+    setSession(current);
+    if (current) {
+      setAwaitStartUntil(null);
+      return current;
     }
-    return () => {
-      if (pollRef.current) {
-        clearInterval(pollRef.current);
-        pollRef.current = null;
+    const failed = res.data.lastFailed;
+    if (failed && !shownFailedStartIds.has(failed.id)) {
+      shownFailedStartIds.add(failed.id);
+      setAwaitStartUntil(null);
+      if (!opts?.quietFailed) {
+        setNotice({
+          kind: 'error',
+          title: failed.station_name ? `${tx.startFailedTitle} · ${failed.station_name}` : tx.startFailedTitle,
+          text: remoteStartErrorMessage({ reason: failed.reason }, language),
+        });
       }
-    };
-  }, [session, refreshSession]);
+    }
+    return null;
+  }, [tx, language]);
+
+  // Poll while a session runs, so the banner tracks pending → accepted →
+  // gone, and while the outcome of a `pending` start is still outstanding.
+  const sessionStatus = session?.session_status ?? null;
+  const waitingForStart = awaitStartUntil != null;
+  useEffect(() => {
+    if (!sessionStatus && !waitingForStart) return;
+    const fast = sessionStatus === 'pending' || (!sessionStatus && waitingForStart);
+    const timer = setInterval(() => {
+      if (!sessionStatus && awaitStartUntil != null && Date.now() > awaitStartUntil) {
+        // No session and no recorded failure after all this time. If we could
+        // not even reach our own server, say that — we do not know what the
+        // station did.
+        setAwaitStartUntil(null);
+        setNotice(
+          lastReadOk.current
+            ? { kind: 'error', title: tx.startFailedTitle, text: remoteStartErrorMessage({ reason: 'no_answer' }, language) }
+            : { kind: 'error', text: remoteStartErrorMessage(undefined, language, 0) }
+        );
+        return;
+      }
+      refreshSession();
+    }, fast ? PENDING_POLL_MS : SESSION_POLL_MS);
+    return () => clearInterval(timer);
+  }, [sessionStatus, waitingForStart, awaitStartUntil, refreshSession, tx, language]);
+
+  // (Re)load the history at the start and whenever a session has just ended.
+  useEffect(() => {
+    if (!sessionStatus) loadHistory();
+  }, [sessionStatus, loadHistory]);
 
   useEffect(() => {
     (async () => {
@@ -279,6 +418,15 @@ export default function EmpStationsScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The list is public, starting and stopping are not: say so instead of
+  // letting a missing login look like a refusal by the operator.
+  const askToSignIn = () => {
+    Alert.alert(tx.loginTitle, tx.loginMessage, [
+      { text: tx.cancel, style: 'cancel' },
+      { text: tx.signIn, onPress: () => router.push('/(auth)/login') },
+    ]);
+  };
+
   const handleStart = async () => {
     if (!selected || starting) return;
     setStarting(true);
@@ -295,7 +443,15 @@ export default function EmpStationsScreen() {
     setStarting(false);
     if (res.ok && res.data?.success) {
       setSelected(null);
+      setNotice(null);
+      // `pending`: the operator has not answered yet. The banner shows the
+      // waiting session; its outcome arrives through the poll.
+      if (res.data.pending) setAwaitStartUntil(Date.now() + AWAIT_START_MS);
       await refreshSession();
+    } else if (res.status === 401) {
+      // Close the sheet first — it would stay on top of the login screen.
+      setSelected(null);
+      askToSignIn();
     } else if (res.status === 402 && res.data?.reason === 'outstanding_debt') {
       const debt = (res.data.debt_czk ?? 0).toFixed(2);
       setStartError(tx.debt(language === 'en' ? debt : debt.replace('.', ',')));
@@ -306,8 +462,19 @@ export default function EmpStationsScreen() {
     } else if (res.status === 409) {
       setStartError(tx.alreadyActive);
       refreshSession();
+    } else if (res.status === 0) {
+      // Our request got no answer — it may still have gone through. Look for
+      // the session before suggesting another try.
+      setStartError(remoteStartErrorMessage(res.data, language, 0));
+      const current = await refreshSession({ quietFailed: true });
+      if (current) {
+        setStartError(null);
+        setSelected(null);
+      }
     } else {
-      setStartError(remoteStartErrorMessage(res.data, language));
+      setStartError(remoteStartErrorMessage(res.data, language, res.status));
+      // The sheet has said why; don't repeat it as a notice afterwards.
+      refreshSession({ quietFailed: true });
     }
   };
 
@@ -317,11 +484,41 @@ export default function EmpStationsScreen() {
     const res = await empRemoteStop(session?.hubject_session_id ?? undefined);
     setStopping(false);
     if (res.ok && res.data?.success) {
+      if (res.data.pending) {
+        // Sent, but the operator has not confirmed yet: the banner stays until
+        // the poll sees the session closed.
+        setNotice({ kind: 'info', text: tx.stopPending });
+        refreshSession();
+        return;
+      }
+      setSession(null);
+      setNotice(res.data.stop_confirmed === false ? { kind: 'info', text: tx.stopNotConfirmed } : null);
+      refreshSession();
+      setTimeout(loadHistory, 4000);
+    } else if (res.status === 409 && res.data?.reason === 'start_pending') {
+      setNotice({ kind: 'info', text: tx.startStillPending });
+    } else if (res.status === 401) {
+      askToSignIn();
+    } else if (res.status === 404) {
+      // Already over on the server (closed by its CDR meanwhile).
       setSession(null);
       refreshSession();
       setTimeout(loadHistory, 4000);
+    } else {
+      setNotice({ kind: 'error', text: tx.stopFailed });
+      refreshSession();
     }
   };
+
+  // Hint under the banner's status line. "Start accepted" is all we know from
+  // the operator; the connector status can at least say that no car is plugged in.
+  // (The 10 s session poll re-renders this, so the age check stays current.)
+  const sessionAgeMs = session?.requested_at ? Date.now() - new Date(session.requested_at).getTime() : 0;
+  const sessionHint =
+    session?.session_status !== 'authorizing' ? null
+    : String(session.connector_status ?? '').toLowerCase() === 'available' && sessionAgeMs > NOT_CONNECTED_HINT_MS
+      ? tx.notConnectedHint
+      : tx.acceptedHint;
 
   const RECEIPT_STATUS = tx.receiptStatus;
 
@@ -350,23 +547,53 @@ export default function EmpStationsScreen() {
                     {tx.sessionStatus[session.session_status] || session.session_status}
                   </Text>
                 </View>
+                {session.session_status === 'pending' && <ActivityIndicator size="small" color="#fff" />}
               </View>
-              <TouchableOpacity
-                style={styles.stopButton}
-                onPress={handleStop}
-                disabled={stopping}
-                activeOpacity={0.8}
-              >
-                {stopping ? (
-                  <ActivityIndicator size="small" color={Colors.brand.accentGreen} />
-                ) : (
-                  <>
-                    <Ionicons name="stop-circle" size={18} color="#DC2626" />
-                    <Text style={styles.stopButtonText}>{tx.stopCharging}</Text>
-                  </>
-                )}
-              </TouchableOpacity>
+              {sessionHint && <Text style={styles.sessionHint}>{sessionHint}</Text>}
+              {/* Nothing to stop while the operator has not answered the start. */}
+              {session.session_status !== 'pending' && (
+                <TouchableOpacity
+                  style={styles.stopButton}
+                  onPress={handleStop}
+                  disabled={stopping}
+                  activeOpacity={0.8}
+                >
+                  {stopping ? (
+                    <ActivityIndicator size="small" color={Colors.brand.accentGreen} />
+                  ) : (
+                    <>
+                      <Ionicons name="stop-circle" size={18} color="#DC2626" />
+                      <Text style={styles.stopButtonText}>{tx.stopCharging}</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              )}
             </Animated.View>
+          )}
+
+          {/* Outcome of a start or stop that needs saying */}
+          {notice && (
+            <View
+              style={[
+                styles.noticeCard,
+                notice.kind === 'error'
+                  ? { backgroundColor: 'rgba(220,38,38,0.1)', borderColor: '#DC2626' }
+                  : { backgroundColor: colors.surface, borderColor: colors.borderLight },
+              ]}
+            >
+              <Ionicons
+                name={notice.kind === 'error' ? 'alert-circle' : 'information-circle'}
+                size={20}
+                color={notice.kind === 'error' ? '#DC2626' : Colors.brand.accentGreen}
+              />
+              <View style={{ flex: 1 }}>
+                {notice.title ? <Text style={[styles.noticeTitle, { color: colors.text }]}>{notice.title}</Text> : null}
+                <Text style={[styles.noticeText, { color: colors.text }]}>{notice.text}</Text>
+              </View>
+              <TouchableOpacity onPress={() => setNotice(null)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <Ionicons name="close" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
           )}
 
           <View style={[styles.infoCard, { backgroundColor: Colors.brand.accentGreen + '15', borderColor: Colors.brand.accentGreen }]}>
@@ -606,6 +833,10 @@ const styles = StyleSheet.create({
   },
   sessionTitle: { color: '#fff', fontSize: 15, fontWeight: '700' },
   sessionStatus: { color: 'rgba(255,255,255,0.9)', fontSize: 12, marginTop: 2 },
+  sessionHint: { color: 'rgba(255,255,255,0.92)', fontSize: 12, lineHeight: 17 },
+  noticeCard: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, alignItems: 'flex-start' },
+  noticeTitle: { fontSize: 13, fontWeight: '700', marginBottom: 2 },
+  noticeText: { fontSize: 13, lineHeight: 18 },
   stopButton: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     backgroundColor: '#fff', borderRadius: 10, paddingVertical: 10,

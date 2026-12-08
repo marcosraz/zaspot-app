@@ -628,7 +628,9 @@ export default function MapScreen() {
               Alert.alert(tx.activeTitle, tx.alreadyActive);
               router.push('/emp-stations');
             } else {
-              Alert.alert(tx.error, remoteStartErrorMessage(res.data, language));
+              // status 0 = our request got no answer; the start may still have
+              // gone through, the eRoaming screen shows whether it did.
+              Alert.alert(tx.error, remoteStartErrorMessage(res.data, language, res.status));
             }
     };
     // Multi-connector site: the user must say which cable their car is on — the
