@@ -57,6 +57,11 @@ const NOT_CONNECTED_HINT_MS = 3 * 60_000;
 const LOCATION_WAIT_MS = 5_000;
 /** A position the phone already has is good enough if it is at most this old. */
 const LAST_POSITION_MAX_AGE_MS = 15 * 60_000;
+/** A station list that could not be loaded is asked for again after this long
+ *  (the server's own "busy" answer, 503, says Retry-After: 5). */
+const LIST_RETRY_MS = 5_000;
+/** Requests for the station list before the screen says it could not load it. */
+const LIST_ATTEMPTS = 3;
 
 /** Failed starts already shown (or seen in the start sheet) in this app run. */
 const shownFailedStartIds = new Set<string>();
@@ -409,16 +414,30 @@ export default function EmpStationsScreen() {
     // group=location: one row per site with evses[] → connector picker works and
     // multi-connector sites no longer appear as duplicate rows.
     const loadStations = async (position: Position | null, isRefinement = false) => {
-      const res = await fetchEmpStations({
-        ...(position ? { lat: position.latitude, lng: position.longitude, radius_km: 50 } : {}),
-        groupByLocation: true,
-      });
-      if (gone) return;
-      if (res.ok && res.data?.success) {
-        setStations(res.data.stations);
-        setError(null);
-      } else if (!isRefinement) {
-        setError(tx.loadFailed);
+      for (let attempt = 1; ; attempt++) {
+        const res = await fetchEmpStations({
+          ...(position ? { lat: position.latitude, lng: position.longitude, radius_km: 50 } : {}),
+          groupByLocation: true,
+        });
+        if (gone) return;
+        if (res.ok && res.data?.success) {
+          setStations(res.data.stations);
+          setError(null);
+          break;
+        }
+        // The nearby list is a bonus on top of the list already shown.
+        if (isRefinement) break;
+        // "Busy" (503, 429), a server error or no answer at all may be over in
+        // a moment; any other refusal will not change by asking again. With no
+        // answer each try has already taken up to 15 s, so one repeat is enough.
+        const mayPass = res.status === 0 || res.status === 429 || res.status >= 500;
+        const attempts = res.status === 0 ? 2 : LIST_ATTEMPTS;
+        if (!mayPass || attempt >= attempts) {
+          setError(tx.loadFailed);
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, LIST_RETRY_MS));
+        if (gone) return;
       }
       setLoading(false);
     };
@@ -664,7 +683,7 @@ export default function EmpStationsScreen() {
               stop button and any notice above are there from the first moment. */}
           {loading ? (
             <ActivityIndicator style={{ paddingVertical: 48 }} color={Colors.brand.accentGreen} />
-          ) : (
+          ) : error ? null : (
             <View style={[styles.infoCard, { backgroundColor: Colors.brand.accentGreen + '15', borderColor: Colors.brand.accentGreen }]}>
               <Ionicons name="globe" size={20} color={Colors.brand.accentGreen} />
               <Text style={[styles.infoText, { color: colors.text }]}>
