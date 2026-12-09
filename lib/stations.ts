@@ -2,6 +2,8 @@
  * Stations API Client
  * Fetches charging station data from ZAspot backend REST API
  */
+import { sitePlugTypes } from './empRoaming';
+import { fetchEmpStations, type EmpStation } from './v2Features';
 
 const API_BASE = 'https://www.zaspot.cz/api';
 
@@ -219,9 +221,19 @@ export function distanceKm(
 
 export type NearbyKind = 'ocpp' | 'roaming' | 'directory';
 
+/**
+ * Whether a charge point is free at a station, as far as anyone reports it:
+ *   free      at least one charge point is reported free
+ *   occupied  every charge point is reported in use (or reserved, out of order)
+ *   unknown   at least one charge point reports nothing — or the source has no
+ *             live status at all (directory)
+ */
+export type NearbyOccupancy = 'free' | 'occupied' | 'unknown';
+
 export interface NearbyStation extends ChargingStation {
   kind: NearbyKind;
   distance_km: number;
+  occupancy: NearbyOccupancy;
 }
 
 /** Welcher Typ — bestimmt, was ein Tipp auf die Station auslöst. */
@@ -231,85 +243,246 @@ export function stationKind(station: ChargingStation): NearbyKind {
   return 'directory';
 }
 
+type EmpSite = EmpStation;
+
+const ROAMING_IN_USE = new Set(['occupied', 'charging', 'reserved']);
+const OCPP_IN_USE = new Set([
+  'charging', 'preparing', 'finishing', 'suspendedev', 'suspendedevse', 'reserved', 'occupied',
+]);
+
 /**
- * Stationen im Umkreis aus ALLEN drei Quellen.
+ * What a roaming site reports, read from ALL its charge points. The site row
+ * itself carries the status of one of them only (the strongest): a site whose
+ * 150 kW point is in use, with two free 22 kW points next to it, reads
+ * "occupied" there.
+ */
+function roamingSiteState(site: EmpSite): NearbyOccupancy | 'out_of_service' {
+  const reported = site.evses.length > 0 ? site.evses.map((e) => e.current_status) : [site.status];
+  const statuses = reported.map((s) => String(s ?? '').toLowerCase());
+  if (statuses.includes('available')) return 'free';
+  if (statuses.every((s) => s === 'outofservice')) return 'out_of_service';
+  return statuses.every((s) => ROAMING_IN_USE.has(s) || s === 'outofservice') ? 'occupied' : 'unknown';
+}
+
+/** The same for one of our own stations (it is online, or it is not listed). */
+function ownStationState(station: ChargingStation): NearbyOccupancy {
+  if (station.available) return 'free';
+  const statuses = (station.connectors ?? []).map((c) => String(c.status ?? '').toLowerCase());
+  return statuses.some((s) => OCPP_IN_USE.has(s)) ? 'occupied' : 'unknown';
+}
+
+/** A roaming site in the shape the station lists use (the map builds the same). */
+function roamingSiteToStation(site: EmpSite, free: boolean): ChargingStation {
+  return {
+    id: 'emp-' + site.evse_id,
+    external_id: site.evse_id,
+    // Operators publish names with stray blanks (" náměstí SNP 1124/16").
+    name: site.name.trim().replace(/\s+/g, ' '),
+    address: site.address,
+    city: null,
+    postal_code: null,
+    country: 'EU',
+    latitude: site.latitude,
+    longitude: site.longitude,
+    type: site.max_power_kw >= 50 ? 'DC' : 'AC',
+    power_kw: site.max_power_kw,
+    price_per_kwh: site.price_per_kwh,
+    price_currency: site.currency,
+    price_czk_kwh: site.price_czk_kwh,
+    price_min_czk: site.price_min_czk,
+    min_fee_after_min: site.min_fee_after_min,
+    available: free,
+    status: 'operational',
+    operator: site.operator,
+    operator_phone: null,
+    connector_types: sitePlugTypes(site),
+    num_connectors: Math.max(site.evse_count ?? 1, site.connectors.length),
+    access_hours: '24/7',
+    parking_fee: null,
+    description: null,
+    emp_evses: site.evses,
+    // Handed to the eRoaming screen on a tap, so its start sheet opens for
+    // this very site (lib/empHandoff).
+    emp_site: site,
+  };
+}
+
+/**
+ * "west,south,east,north" of a box that holds the whole circle of `radiusKm`
+ * around a point. A degree of longitude gets shorter towards the poles (72 km
+ * at Brno, against 111 km for a degree of latitude), so the box is wider in
+ * degrees east–west than north–south.
+ */
+export function boxAround(latitude: number, longitude: number, radiusKm: number): string {
+  const KM_PER_DEGREE = 110.5; // slightly under the true 111.2: errs on the large side
+  const dLat = radiusKm / KM_PER_DEGREE;
+  const dLon = radiusKm / (KM_PER_DEGREE * Math.max(0.1, Math.cos((latitude * Math.PI) / 180)));
+  return [longitude - dLon, latitude - dLat, longitude + dLon, latitude + dLat]
+    .map((n) => n.toFixed(5))
+    .join(',');
+}
+
+/** Same operator and name this close together: one place with several posts. */
+const SAME_PLACE_KM = 0.15;
+/** A directory entry this close to a listed station is that station. */
+const SAME_STATION_KM = 0.06;
+
+const KIND_ORDER: Record<NearbyKind, number> = { ocpp: 0, roaming: 1, directory: 2 };
+const byDistance = (a: NearbyStation, b: NearbyStation) =>
+  a.distance_km - b.distance_km || KIND_ORDER[a.kind] - KIND_ORDER[b.kind];
+
+const placeKey = (station: ChargingStation) =>
+  `${(station.operator ?? '').trim().toLowerCase()}|${station.name.trim().replace(/\s+/g, ' ').toLowerCase()}`;
+
+const hasPosition = (station: ChargingStation) => {
+  const lat = Number(station.latitude);
+  const lon = Number(station.longitude);
+  return Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0);
+};
+
+/**
+ * The nearest stations out of what has been loaded — no network, no state.
  *
- * Vorher fragte der Homescreen nur /charging-stations ab — ein Verzeichnis
- * fremder Stationen, in dem unsere eigenen 33 OCPP-Stationen gar nicht
- * vorkommen. Ergebnis: neben einer ZAspot-Station standen drei fremde in der
- * Liste, und jeder Tipp lief in die Detailseite, die nur OCPP-Stationen kennt.
+ * Order: by distance, whoever runs the station. Ours and the roaming ones are
+ * the stations a customer can start and pay with the app; the directory (a
+ * 2025 import with Tesla-only and private chargers among its entries) only
+ * fills the list where those two leave it short.
  *
- * Sortierung: eigene zuerst, dann Roaming, dann Verzeichnis — innerhalb jeder
- * Gruppe nach Entfernung.
+ * - One of our stations is listed while it is online, a roaming site unless
+ *   every charge point there is out of order. "Occupied" does not remove a
+ *   station: the charger with the customer's own car on it reports just that.
+ *   It is passed on as `occupancy` for the row to say so.
+ * - An operator often publishes one car park as several sites, one per post,
+ *   all under one name. They take one row, spoken for by the nearest post with
+ *   a free charge point (else the nearest).
+ */
+export function nearestStations(input: {
+  latitude: number;
+  longitude: number;
+  radiusKm: number;
+  limit: number;
+  own: ChargingStation[];
+  roaming: EmpSite[];
+  directory: ChargingStation[];
+}): NearbyStation[] {
+  const { latitude, longitude, radiusKm, limit } = input;
+  const away = (s: ChargingStation) => distanceKm(latitude, longitude, Number(s.latitude), Number(s.longitude));
+
+  const candidates: NearbyStation[] = [];
+  for (const station of input.own) {
+    if (!hasPosition(station) || station.status !== 'operational') continue;
+    const distance = away(station);
+    if (distance > radiusKm) continue;
+    candidates.push({ ...station, kind: 'ocpp', distance_km: distance, occupancy: ownStationState(station) });
+  }
+  for (const site of input.roaming) {
+    const state = roamingSiteState(site);
+    if (state === 'out_of_service') continue;
+    const station = roamingSiteToStation(site, state === 'free');
+    if (!hasPosition(station)) continue;
+    const distance = away(station);
+    if (distance > radiusKm) continue;
+    candidates.push({ ...station, kind: 'roaming', distance_km: distance, occupancy: state });
+  }
+  candidates.sort(byDistance);
+
+  const listed: NearbyStation[] = [];
+  const keys: string[] = [];
+  const seen = new Set<string>();
+  for (const candidate of candidates) {
+    if (seen.has(candidate.id)) continue;
+    seen.add(candidate.id);
+    const key = candidate.kind === 'roaming' ? placeKey(candidate) : '';
+    if (key) {
+      const at = listed.findIndex(
+        (s, i) =>
+          keys[i] === key &&
+          distanceKm(s.latitude, s.longitude, candidate.latitude, candidate.longitude) <= SAME_PLACE_KM
+      );
+      if (at >= 0) {
+        if (listed[at].occupancy !== 'free' && candidate.occupancy === 'free') listed[at] = candidate;
+        continue;
+      }
+    }
+    listed.push(candidate);
+    keys.push(key);
+  }
+  listed.sort(byDistance);
+
+  const result = listed.slice(0, limit);
+  if (result.length < limit) {
+    const fillers: NearbyStation[] = [];
+    for (const station of input.directory) {
+      if (seen.has(station.id) || !hasPosition(station) || station.status !== 'operational') continue;
+      const distance = away(station);
+      if (distance > radiusKm) continue;
+      const isListed = result.some(
+        (r) => distanceKm(r.latitude, r.longitude, Number(station.latitude), Number(station.longitude)) <= SAME_STATION_KM
+      );
+      if (isListed) continue;
+      seen.add(station.id);
+      fillers.push({ ...station, kind: 'directory', distance_km: distance, occupancy: 'unknown' });
+    }
+    fillers.sort(byDistance);
+    result.push(...fillers.slice(0, limit - result.length));
+    result.sort(byDistance);
+  }
+  return result;
+}
+
+/**
+ * How far around the position to look for roaming sites, one step after the
+ * other (km). The server hands a box over complete, but ordered by charging
+ * power — "20 km, 50 sites" is the 50 strongest, not the 50 nearest. So the
+ * search starts small and widens only while the area holds too few stations.
+ */
+const NEARBY_STEPS_KM = [2, 6];
+/** As many as the server gives for one area — far more than a small box holds. */
+const NEARBY_AREA_LIMIT = 2500;
+
+/**
+ * The stations nearest to a position, from all three sources: our own, the
+ * roaming sites, and — only where those leave the list short — the directory.
+ *
+ * Until December 2026 our own stations always came first, however far away:
+ * in Brno the list was three ZAspot stations, with a dozen foreign chargers
+ * closer by that the app can start just as well.
  */
 export async function fetchNearbyStationsMixed(
   latitude: number,
   longitude: number,
   radiusKm: number = 20,
-  limit: number = 3
+  limit: number = 5
 ): Promise<NearbyStation[]> {
-  const { fetchEmpStations } = await import('./v2Features');
+  const ownLoading = fetchOcppStations().catch(() => [] as ChargingStation[]);
+  const steps = [...NEARBY_STEPS_KM.filter((km) => km < radiusKm), radiusKm];
 
-  const [own, directory, emp] = await Promise.all([
-    fetchOcppStations().catch(() => [] as ChargingStation[]),
-    fetchStations().catch(() => [] as ChargingStation[]),
-    fetchEmpStations({
-      lat: latitude,
-      lng: longitude,
-      radius_km: radiusKm,
-      limit: 50,
-      groupByLocation: true,
-    })
-      .then((res) => (res.ok && res.data?.success ? res.data.stations : []))
-      .catch(() => []),
-  ]);
-
-  const roaming: ChargingStation[] = emp.map((s) => ({
-    id: 'emp-' + s.evse_id,
-    external_id: s.evse_id,
-    name: s.name,
-    address: s.address,
-    city: null,
-    postal_code: null,
-    country: 'EU',
-    latitude: s.latitude,
-    longitude: s.longitude,
-    type: (s.max_power_kw >= 50 ? 'DC' : 'AC') as 'AC' | 'DC',
-    power_kw: s.max_power_kw,
-    price_per_kwh: s.price_per_kwh,
-    price_currency: s.currency,
-    price_czk_kwh: s.price_czk_kwh,
-    price_min_czk: s.price_min_czk,
-    min_fee_after_min: s.min_fee_after_min,
-    available: s.status === 'available',
-    status: (s.status === 'available'
-      ? 'operational'
-      : 'offline') as ChargingStation['status'],
-    operator: s.operator,
-    operator_phone: null,
-    connector_types: s.connectors.map((c) => c.type),
-    num_connectors: Math.max(s.evse_count ?? 1, s.connectors.length),
-  })) as ChargingStation[];
-
-  const rank: Record<NearbyKind, number> = { ocpp: 0, roaming: 1, directory: 2 };
-  const seen = new Set<string>();
-  const result: NearbyStation[] = [];
-
-  for (const station of [...own, ...roaming, ...directory]) {
-    if (seen.has(station.id)) continue;
-    if (station.latitude == null || station.longitude == null) continue;
-    if (station.status !== 'operational') continue;
-
-    const distance = distanceKm(latitude, longitude, station.latitude, station.longitude);
-    if (distance > radiusKm) continue;
-
-    seen.add(station.id);
-    result.push({ ...station, kind: stationKind(station), distance_km: distance });
+  let own: ChargingStation[] = [];
+  let roaming: EmpSite[] = [];
+  for (const stepKm of steps) {
+    const [res, ownStations] = await Promise.all([
+      fetchEmpStations({
+        bounds: boxAround(latitude, longitude, stepKm),
+        limit: NEARBY_AREA_LIMIT,
+        groupByLocation: true,
+      }).catch(() => null),
+      ownLoading,
+    ]);
+    own = ownStations;
+    // Roaming not reachable: go on with what there is (our own, the directory).
+    if (!res || !res.ok || !res.data?.success) break;
+    roaming = res.data.stations;
+    // Everything within stepKm is loaded now. If that is enough to fill the
+    // list, nothing farther away can be among the nearest.
+    const within = nearestStations({ latitude, longitude, radiusKm: stepKm, limit, own, roaming, directory: [] });
+    if (within.length >= limit) break;
   }
 
-  result.sort(
-    (a, b) => rank[a.kind] - rank[b.kind] || a.distance_km - b.distance_km
-  );
+  const startable = nearestStations({ latitude, longitude, radiusKm, limit, own, roaming, directory: [] });
+  if (startable.length >= limit) return startable;
 
-  return result.slice(0, limit);
+  // Too few that the app can start: fill up from the directory (188 kB, which
+  // is why it is only fetched when it is needed).
+  const directory = await fetchStations().catch(() => [] as ChargingStation[]);
+  return nearestStations({ latitude, longitude, radiusKm, limit, own, roaming, directory });
 }

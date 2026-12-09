@@ -44,6 +44,7 @@ import {
   NearbyStation,
 } from '../../lib/stations';
 import { openNavigationTo } from '../../lib/navigation';
+import { handOverEmpSite } from '../../lib/empHandoff';
 import { fetchEffectivePrices, EffectivePrices } from '../../lib/pricing';
 import FavoriteButton from '../../components/FavoriteButton';
 import ActiveChargingWidget from '../../components/ActiveChargingWidget';
@@ -57,6 +58,12 @@ interface QuickAction {
   route: string;
   color: string;
 }
+
+/** Rows under "Stations nearby": the nearest ones, whoever runs them. */
+const NEARBY_STATION_COUNT = 5;
+
+/** 11.09 → "11", 3.7 → "3.7": foreign operators publish powers to the watt. */
+const formatKw = (kw: number) => String(kw >= 10 ? Math.round(kw) : Math.round(kw * 10) / 10);
 
 export default function HomeScreen() {
   const scrollPadding = useTabBarScrollPadding();
@@ -120,14 +127,16 @@ export default function HomeScreen() {
             new Promise<any>((resolve) => setTimeout(() => resolve(null), 4000)),
           ])) || (await Location.getLastKnownPositionAsync());
         if (location) {
-          // Eigene OCPP-Stationen + Hubject-Roaming + fremdes Verzeichnis,
-          // eigene zuerst. Vorher kam nur das Verzeichnis — dort fehlen unsere
-          // eigenen Stationen komplett.
+          // Die nächstgelegenen Stationen ALLER Netze, nach Entfernung: eigene
+          // und Hubject-Roaming gemischt (beide startet die App), das fremde
+          // Verzeichnis nur als Lückenfüller. Bis Dezember 2026 standen die
+          // eigenen immer vorn — in Brno also nur ZAspot, obwohl ein Dutzend
+          // fremde Ladepunkte näher lag.
           const stations = await fetchNearbyStationsMixed(
             location.coords.latitude,
             location.coords.longitude,
             20, // 20km radius
-            3
+            NEARBY_STATION_COUNT
           );
           setNearbyStations(stations)
           setLocationError(null);
@@ -142,12 +151,15 @@ export default function HomeScreen() {
 
   // Ein Tipp auf eine Station muss zu etwas führen, das es auch gibt:
   // eigene Station -> Detailseite (kennt nur OCPP-Ladepunkte),
-  // Hubject-Roaming -> Roaming-Screen mit Start/Stop,
+  // Hubject-Roaming -> Roaming-Screen, der gleich das Start-Blatt DIESES
+  //   Standorts öffnet (Übergabe wie von der Karte, lib/empHandoff) — sonst
+  //   müsste man ihn dort in einer Liste mit Hunderten wiederfinden,
   // fremdes Verzeichnis -> es existiert keine Detailseite, also Navigation.
   const openNearbyStation = useCallback((station: NearbyStation) => {
     if (station.kind === 'ocpp') {
       router.push(`/station/${station.id}`);
     } else if (station.kind === 'roaming') {
+      if (station.emp_site) handOverEmpSite(station.emp_site);
       router.push('/emp-stations');
     } else {
       openNavigationTo(station.latitude, station.longitude, station.name);
@@ -534,6 +546,15 @@ export default function HomeScreen() {
                     {station.distance_km < 10
                       ? station.distance_km.toFixed(1)
                       : Math.round(station.distance_km)}{' km · '}
+                    {/* Gemeldet belegt — die Station bleibt in der Liste (am
+                        Lader mit dem eigenen Auto steht genau das), aber wer
+                        erst hinfahren will, soll es vorher sehen. */}
+                    {station.occupancy === 'occupied' && (
+                      <>
+                        <Text style={styles.stationOccupied}>{t.map.occupied}</Text>
+                        {' · '}
+                      </>
+                    )}
                     {station.address}
                   </Text>
                 </View>
@@ -553,7 +574,7 @@ export default function HomeScreen() {
                       styles.typeBadgeText,
                       { color: station.type === 'DC' ? '#EF4444' : Colors.brand.accentGreen }
                     ]}>
-                      {station.type} {station.power_kw} kW
+                      {station.type} {formatKw(station.power_kw)} kW
                     </Text>
                   </View>
                 </View>
@@ -855,6 +876,10 @@ const styles = StyleSheet.create({
   },
   stationAddress: {
     fontSize: Layout.fontSize.sm,
+  },
+  stationOccupied: {
+    color: Colors.marker.occupied,
+    fontWeight: '600',
   },
   stationMeta: {
     alignItems: 'flex-end',

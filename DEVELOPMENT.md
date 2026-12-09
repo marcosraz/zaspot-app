@@ -59,7 +59,9 @@ npx expo start --tunnel
 scripts/ui-tests.sh                    # alle
 scripts/ui-tests.sh -t "handed over"   # nur Tests, deren Name passt
 ```
-Tests liegen in `__uitest__/` (bisher: eRoaming-Screen, Start/Stopp/Fehlerfälle).
+Tests liegen in `__uitest__/`: `emp-stations.test.tsx` (eRoaming-Screen, Start/Stopp/Fehlerfälle)
+und `nearby-stations.test.tsx` (Liste „Stationen in der Nähe“ auf dem Startbildschirm:
+Auswahl, Reihenfolge, Suchradius, Antippen).
 Sie laufen in einer Kopie unter `/tmp`, weil Jest im Projekt-`node_modules` den
 nativen Fingerabdruck ändern und damit `ota-update.sh` blockieren würde —
 Testpakete deshalb **nicht** in `package.json` aufnehmen (Details im Skript).
