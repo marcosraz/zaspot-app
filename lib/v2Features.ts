@@ -5,7 +5,7 @@
  * RFID Tags, EMP Roaming, POIs.
  */
 
-import { apiFetch } from './api';
+import { apiFetch, getStoredAuth } from './api';
 
 // ─── Community Energy ────────────────────────────
 
@@ -417,6 +417,17 @@ export async function submitReview(stationId: string, rating: number, comment?: 
     body: JSON.stringify({ rating, comment }),
     requireAuth: true,
   });
+}
+
+// Reporting works signed out as well: whoever can read a review can report it.
+// With a session the token goes along, so the server counts the person and not
+// the network they happen to be on (the server counts each reporter once).
+export async function reportReview(stationId: string, reviewId: string) {
+  const auth = await getStoredAuth();
+  return apiFetch<{ success: boolean }>(
+    `/stations/${encodeURIComponent(stationId)}/reviews/${encodeURIComponent(reviewId)}/report`,
+    { method: 'POST', headers: auth ? { Authorization: `Bearer ${auth.token}` } : undefined }
+  );
 }
 
 // ─── Photos ──────────────────────────────────────

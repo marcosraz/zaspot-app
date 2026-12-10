@@ -13,9 +13,11 @@ import {
   fetchStationReviews,
   fetchStationPhotos,
   submitReview,
+  reportReview,
   StationReview,
   StationPhoto,
 } from '../../lib/v2Features';
+import { loadReportedReviewIds, rememberReportedReview } from '../../lib/reportedReviews';
 import { formatDbDate } from '../../lib/dates';
 import { useLanguage } from '../../context/LanguageContext';
 import { getLocale } from '../../constants/translations';
@@ -28,32 +30,43 @@ const slavic = (n: number, one: string, few: string, many: string) =>
 const TEXTS: Record<Language, {
   thanks: string; added: string; error: string; sendFailed: string; title: string;
   count: (n: number) => string; write: string; commentPlaceholder: string; send: string;
+  report: string; reportTitle: string; reportBody: string; cancel: string; reportThanks: string; reportFailed: string;
 }> = {
   cz: {
     thanks: 'Děkujeme', added: 'Vaše recenze byla přidána.', error: 'Chyba', sendFailed: 'Recenzi se nepodařilo odeslat',
     title: 'Recenze stanice', count: (n) => `${n} recenzí`, write: 'Napsat recenzi',
     commentPlaceholder: 'Volitelný komentář', send: 'Odeslat',
+    report: 'Nahlásit', reportTitle: 'Nahlásit recenzi?', reportBody: 'Recenzi pro vás skryjeme a zkontrolujeme ji.', cancel: 'Zrušit',
+    reportThanks: 'Recenzi zkontrolujeme.', reportFailed: 'Nahlášení se nepodařilo odeslat.',
   },
   en: {
     thanks: 'Thank you', added: 'Your review has been added.', error: 'Error', sendFailed: 'Failed to submit the review',
     title: 'Station reviews', count: (n) => `${n} ${n === 1 ? 'review' : 'reviews'}`, write: 'Write a review',
     commentPlaceholder: 'Optional comment', send: 'Submit',
+    report: 'Report', reportTitle: 'Report this review?', reportBody: 'We will hide it for you and check it.', cancel: 'Cancel',
+    reportThanks: 'We will check the review.', reportFailed: 'The report could not be sent.',
   },
   de: {
     thanks: 'Vielen Dank', added: 'Ihre Bewertung wurde hinzugefügt.', error: 'Fehler', sendFailed: 'Die Bewertung konnte nicht gesendet werden',
     title: 'Bewertungen der Ladestation', count: (n) => `${n} ${n === 1 ? 'Bewertung' : 'Bewertungen'}`, write: 'Bewertung schreiben',
     commentPlaceholder: 'Optionaler Kommentar', send: 'Senden',
+    report: 'Melden', reportTitle: 'Bewertung melden?', reportBody: 'Wir blenden sie für Sie aus und prüfen sie.', cancel: 'Abbrechen',
+    reportThanks: 'Wir prüfen die Bewertung.', reportFailed: 'Die Meldung konnte nicht gesendet werden.',
   },
   pl: {
     thanks: 'Dziękujemy', added: 'Twoja opinia została dodana.', error: 'Błąd', sendFailed: 'Nie udało się wysłać opinii',
     title: 'Opinie o stacji', count: (n) => `${n} ${slavic(n, 'opinia', 'opinie', 'opinii')}`, write: 'Napisz opinię',
     commentPlaceholder: 'Komentarz (opcjonalnie)', send: 'Wyślij',
+    report: 'Zgłoś', reportTitle: 'Zgłosić tę opinię?', reportBody: 'Ukryjemy ją dla Ciebie i sprawdzimy.', cancel: 'Anuluj',
+    reportThanks: 'Sprawdzimy tę opinię.', reportFailed: 'Nie udało się wysłać zgłoszenia.',
   },
   hr: {
     thanks: 'Hvala', added: 'Vaša recenzija je dodana.', error: 'Greška', sendFailed: 'Recenziju nije bilo moguće poslati',
     title: 'Recenzije punionice',
     count: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'recenzija' : slavic(n, 'recenzija', 'recenzije', 'recenzija')}`,
     write: 'Napišite recenziju', commentPlaceholder: 'Neobavezni komentar', send: 'Pošalji',
+    report: 'Prijavi', reportTitle: 'Prijaviti ovu recenziju?', reportBody: 'Sakrit ćemo je za vas i provjeriti.', cancel: 'Odustani',
+    reportThanks: 'Provjerit ćemo recenziju.', reportFailed: 'Prijavu nije bilo moguće poslati.',
   },
 };
 
@@ -64,24 +77,23 @@ export default function StationReviewsScreen() {
   const tx = TEXTS[language];
   const [reviews, setReviews] = useState<StationReview[]>([]);
   const [photos, setPhotos] = useState<StationPhoto[]>([]);
-  const [average, setAverage] = useState(0);
+  // Reviews this person has reported stay hidden for them (lib/reportedReviews).
+  const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const load = async () => {
-    const [rRes, pRes] = await Promise.all([
+    const [rRes, pRes, hidden] = await Promise.all([
       fetchStationReviews(chargePointId),
       fetchStationPhotos(chargePointId),
+      loadReportedReviewIds(),
     ]);
+    setHiddenIds(hidden);
     // The per-station GET routes return { reviews } / { photos } (no `success`,
-    // no average) — compute the average client-side.
-    if (rRes.ok && Array.isArray(rRes.data?.reviews)) {
-      const list = rRes.data.reviews;
-      setReviews(list);
-      setAverage(list.length ? list.reduce((s, r) => s + (r.rating || 0), 0) / list.length : 0);
-    }
+    // no average) — the average is computed below, over what is shown.
+    if (rRes.ok && Array.isArray(rRes.data?.reviews)) setReviews(rRes.data.reviews);
     if (pRes.ok && Array.isArray(pRes.data?.photos)) setPhotos(pRes.data.photos);
     setLoading(false);
   };
@@ -105,7 +117,30 @@ export default function StationReviewsScreen() {
     }
   };
 
+  // Asks first: a report goes to the team and takes the review off this screen.
+  const onReport = (reviewId: string) => {
+    Alert.alert(tx.reportTitle, tx.reportBody, [
+      { text: tx.cancel, style: 'cancel' },
+      {
+        text: tx.report,
+        style: 'destructive',
+        onPress: async () => {
+          const res = await reportReview(chargePointId, reviewId);
+          if (res.ok) {
+            setHiddenIds(await rememberReportedReview(reviewId));
+            Alert.alert(tx.thanks, tx.reportThanks);
+          } else {
+            Alert.alert(tx.error, tx.reportFailed);
+          }
+        },
+      },
+    ]);
+  };
+
   if (loading) return <ActivityIndicator style={{ flex: 1 }} color={Colors.brand.accentGreen} />;
+
+  const shown = reviews.filter((r) => !hiddenIds.includes(r.id));
+  const average = shown.length ? shown.reduce((s, r) => s + (r.rating || 0), 0) / shown.length : 0;
 
   return (
     <>
@@ -124,7 +159,7 @@ export default function StationReviewsScreen() {
                 />
               ))}
             </View>
-            <Text style={[styles.summaryMeta, { color: colors.textMuted }]}>{tx.count(reviews.length)}</Text>
+            <Text style={[styles.summaryMeta, { color: colors.textMuted }]}>{tx.count(shown.length)}</Text>
           </View>
 
           {photos.length > 0 && (
@@ -166,7 +201,7 @@ export default function StationReviewsScreen() {
             </TouchableOpacity>
           </View>
 
-          {reviews.map((r) => (
+          {shown.map((r) => (
             <View key={r.id} style={[styles.reviewCard, { backgroundColor: colors.surface, borderColor: colors.borderLight }]}>
               <View style={styles.reviewHeader}>
                 <Text style={[styles.reviewer, { color: colors.text }]}>{r.user_name ?? 'Anonym'}</Text>
@@ -177,9 +212,21 @@ export default function StationReviewsScreen() {
                 </View>
               </View>
               {r.comment && <Text style={[styles.reviewText, { color: colors.text }]}>{r.comment}</Text>}
-              <Text style={[styles.reviewDate, { color: colors.textMuted }]}>
-                {formatDbDate(r.created_at, getLocale(language), { day: 'numeric', month: 'numeric', year: 'numeric' })}
-              </Text>
+              <View style={styles.reviewFooter}>
+                <Text style={[styles.reviewDate, { color: colors.textMuted }]}>
+                  {formatDbDate(r.created_at, getLocale(language), { day: 'numeric', month: 'numeric', year: 'numeric' })}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => onReport(r.id)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={tx.report}
+                  style={styles.reportBtn}
+                >
+                  <Ionicons name="flag-outline" size={13} color={colors.textMuted} />
+                  <Text style={[styles.reportText, { color: colors.textMuted }]}>{tx.report}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           ))}
         </ScrollView>
@@ -205,5 +252,8 @@ const styles = StyleSheet.create({
   reviewHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   reviewer: { fontSize: 14, fontWeight: '600' },
   reviewText: { fontSize: 13, lineHeight: 18 },
-  reviewDate: { fontSize: 11, marginTop: 4 },
+  reviewFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
+  reviewDate: { fontSize: 11 },
+  reportBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 },
+  reportText: { fontSize: 12 },
 });
