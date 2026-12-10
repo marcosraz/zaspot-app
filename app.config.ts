@@ -65,7 +65,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
     edgeToEdgeEnabled: true,
     package: 'cz.zaspot.app',
-    versionCode: 14,
+    // 15 = first Google Play build. Play only offers an update to people who
+    // installed the website APK (14) when the store build's code is higher.
+    versionCode: 15,
     permissions: [
       'android.permission.ACCESS_COARSE_LOCATION',
       'android.permission.ACCESS_FINE_LOCATION',
@@ -73,6 +75,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // stale/cached prebuild (local build-copy-rebuild hack) can never drop it.
       'android.permission.CAMERA',
     ],
+    // The camera only scans QR codes; nothing records sound. Google Play asks
+    // for a justification of every sensitive permission in the manifest, so the
+    // microphone must not end up there through a library's defaults.
+    blockedPermissions: ['android.permission.RECORD_AUDIO'],
     config: {
       googleMaps: {
         // Hardcoded fallback — key is also baked into APK so no benefit to hiding.
@@ -113,6 +119,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-camera',
       {
         cameraPermission: 'ZAspot potřebuje přístup k fotoaparátu pro skenování QR kódů u nabíjecích stanic.',
+        // QR scanning only: keep the plugin from adding RECORD_AUDIO on Android.
+        recordAudioAndroid: false,
       },
     ],
   ],
