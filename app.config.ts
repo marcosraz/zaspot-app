@@ -29,9 +29,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   ios: {
     supportsTablet: true,
-    bundleIdentifier: 'cz.zaspot.app',
+    // iOS has its own bundle id: the app now belongs to the company team
+    // (Sdil Building Automotive s.r.o., P7DFUQM6QY). The earlier entry
+    // cz.zaspot.app sits in a personal developer account, and an app that was
+    // never released cannot be transferred. Android keeps cz.zaspot.app.
+    bundleIdentifier: 'cz.zaspot.mobile',
     usesAppleSignIn: true,
-    buildNumber: '115',
+    // Only the starting point: eas.json uses the remote counter
+    // (appVersionSource: remote). Builds of the old entry ended at 117.
+    buildNumber: '200',
+    // Universal Links for the payment return pages (/credit/*). They have to be
+    // declared here — this `ios` block replaces the one from app.json, the two
+    // are not merged.
+    associatedDomains: ['applinks:zaspot.cz', 'applinks:www.zaspot.cz'],
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       NSLocationWhenInUseUsageDescription:

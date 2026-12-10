@@ -24,8 +24,8 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "cz.zaspot.app",
-      "buildNumber": "115",
+      "bundleIdentifier": "cz.zaspot.mobile",
+      "buildNumber": "200",
       "associatedDomains": [
         "applinks:zaspot.cz",
         "applinks:www.zaspot.cz"
